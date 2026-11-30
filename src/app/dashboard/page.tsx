@@ -3642,14 +3642,23 @@ export default async function DashboardPage({
             error: null,
           });
     const rsvpsByEventPromise = fetchRsvpsByEvent(supabase, coachEventIds, dbLimit);
+    // Découpé en tranches (retour de Cindy du 30/11) : une seule requête
+    // sur tous les événements de la saison des équipes coachées approchait
+    // déjà le plafond de 1000 lignes de Supabase (714 réponses pour le
+    // coach le plus chargé ce jour) -- au-delà, des présences auraient
+    // disparu sans erreur, comme côté Bureau. Voir chunkedQuery.
     const coachRsvpRowsPromise =
       coachEventIds.length > 0
-        ? withDbLimit(() =>
-            supabase
-              .from("rsvps")
-              .select("event_id, player_id, status, reason")
-              .in("event_id", coachEventIds)
-          )
+        ? chunkedQuery(
+            coachEventIds,
+            150,
+            (chunk) =>
+              supabase
+                .from("rsvps")
+                .select("event_id, player_id, status, reason")
+                .in("event_id", chunk),
+            dbLimit
+          ).then(({ data, errors }) => ({ data, error: errors[0] ?? null }))
         : Promise.resolve({
             data: [] as {
               event_id: string;
@@ -5040,17 +5049,30 @@ export default async function DashboardPage({
     // Ne dépend que de eventIds (déjà connu ci-dessus) : parti dans ce
     // même Promise.all au lieu d'un aller-retour séquentiel à part après
     // coup — même correctif que adminPromise/coachPromise plus haut.
-    const [rsvpRowsRes, familyPaymentRes, extraFamilyTasks, familyVolunteerNeedsData, familyMatchOfficialRolesData] =
-      await runBatched(
+    // Présences découpées en tranches d'événements (retour de Cindy du
+    // 30/11) : une fratrie répartie sur plusieurs équipes approchait déjà
+    // le plafond de 1000 lignes de Supabase (979 réponses mesurées ce jour)
+    // -- au-delà, des présences auraient disparu sans erreur, comme côté
+    // Bureau (voir chunkedQuery). Lancée à part, à côté du runBatched
+    // ci-dessous plutôt que dedans : ses tranches prennent elles-mêmes leurs
+    // jetons dbLimit, jamais en attente derrière une tâche de ce même lot.
+    const familyRsvpRowsPromise =
+      eventIds.length > 0 && allRosterPlayerIds.length > 0
+        ? chunkedQuery(
+            eventIds,
+            100,
+            (chunk) =>
+              supabase
+                .from("rsvps")
+                .select("event_id, player_id, status, companions")
+                .in("event_id", chunk)
+                .in("player_id", allRosterPlayerIds),
+            dbLimit
+          ).then(({ data, errors }) => ({ data, error: errors[0] ?? null }))
+        : Promise.resolve(null);
+    const [rsvpRowsRes, [familyPaymentRes, extraFamilyTasks, familyVolunteerNeedsData, familyMatchOfficialRolesData]] =
+      await Promise.all([familyRsvpRowsPromise, runBatched(
         [
-          () =>
-            eventIds.length > 0 && allRosterPlayerIds.length > 0
-              ? supabase
-                  .from("rsvps")
-                  .select("event_id, player_id, status, companions")
-                  .in("event_id", eventIds)
-                  .in("player_id", allRosterPlayerIds)
-              : Promise.resolve(null),
           () =>
             familyCotisationIds.length > 0
               ? supabase
@@ -5162,7 +5184,7 @@ export default async function DashboardPage({
         ],
         // dbLimit partagé (voir lib/batch.ts / le bloc Bureau plus haut).
         dbLimit
-      );
+      )]);
     logQueryErrors("Famille (rsvps/paiements)", { rsvpRowsRes, familyPaymentRes });
     familyVolunteerNeedsByEventId = familyVolunteerNeedsData;
     familyMatchOfficialRolesByEventId = familyMatchOfficialRolesData;

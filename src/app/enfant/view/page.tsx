@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
 import { CHILD_SESSION_COOKIE, verifyChildSession } from "@/lib/child-session";
 import { logQueryErrors } from "@/lib/query-errors";
+import { chunkedQuery } from "@/lib/batch";
 import { computePlayerYearStatus, getCurrentSeasonWindow } from "@/lib/season";
 import { teamOrClubWideFilter } from "@/app/dashboard/family-data";
 import { getClubOfficialMatches } from "@/lib/club-official-matches";
@@ -413,8 +414,15 @@ export default async function ChildViewPage() {
   // deux partent ensemble.
   const eventIds = events.map((e) => e.id);
   const [rsvpRes, readRes] = await Promise.all([
+    // Découpé en tranches (retour de Cindy du 30/11) : au-delà de 1000
+    // lignes, Supabase tronque la réponse sans erreur -- voir chunkedQuery.
     eventIds.length > 0
-      ? supabase.from("rsvps").select("event_id, player_id, status").in("event_id", eventIds)
+      ? chunkedQuery(
+          eventIds,
+          150,
+          (chunk) => supabase.from("rsvps").select("event_id, player_id, status").in("event_id", chunk),
+          4
+        ).then(({ data, errors }) => ({ data, error: errors[0] ?? null }))
       : Promise.resolve({
           data: [] as { event_id: string; player_id: string; status: string | null }[],
           error: null,
