@@ -113,27 +113,59 @@ export class Semaphore {
 // getCarpoolOffersByEventId). `concurrency` accepte maintenant aussi un
 // Semaphore partagé (retour du 03/09) — un nombre simple reste accepté
 // pour ne rien casser là où ce partage global n'a pas encore été branché.
+//
+// Plafond de lignes de Supabase (retour de Cindy du 30/11, "Playground U13M
+// du 2/12 : 2 présents côté coach, aucun côté Bureau") : l'API ne renvoie
+// JAMAIS plus de POSTGREST_MAX_ROWS lignes par requête (réglage "Max rows"
+// du projet, 1000 par défaut) -- au-delà, la réponse est tronquée SANS
+// erreur. Une tranche de 150 événements tenait largement sous ce plafond
+// en début de saison, mais plus maintenant : 1 079 puis 1 019 réponses de
+// présence mesurées ce jour sur les deux tranches du Bureau, donc 98
+// réponses silencieusement perdues (dont celles du Playground). Une
+// tranche revenue pleine est donc redécoupée en deux et relue, jusqu'à ce
+// que chaque morceau tienne sous le plafond -- même plafond de requêtes
+// simultanées (le jeton est rendu avant de relancer les deux moitiés),
+// jamais de requête par événement en boucle. Corrige d'un coup tous les
+// appelants (présences, besoins bénévoles, tâches, covoiturage...).
+export const POSTGREST_MAX_ROWS = 1000;
+
 export async function chunkedQuery<T>(
   ids: string[],
   size: number,
   run: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>,
   concurrency: number | Semaphore = 4
 ): Promise<{ data: T[]; errors: unknown[] }> {
-  const chunks = chunkIds(ids, size);
-  const results = await runBatched(
-    chunks.map((chunk) => () => run(chunk)),
-    concurrency
-  );
-  const data: T[] = [];
+  const semaphore = concurrency instanceof Semaphore ? concurrency : new Semaphore(concurrency);
   const errors: unknown[] = [];
-  results.forEach((res) => {
+
+  async function runChunk(chunk: string[]): Promise<T[]> {
+    const release = await semaphore.acquire();
+    let res: { data: T[] | null; error: unknown };
+    try {
+      res = await run(chunk);
+    } finally {
+      release();
+    }
     if (res.error) {
       errors.push(res.error);
-      return;
+      return [];
     }
-    data.push(...(res.data ?? []));
-  });
-  return { data, errors };
+    const rows = res.data ?? [];
+    if (rows.length >= POSTGREST_MAX_ROWS && chunk.length > 1) {
+      const mid = Math.ceil(chunk.length / 2);
+      const [first, second] = await Promise.all([
+        runChunk(chunk.slice(0, mid)),
+        runChunk(chunk.slice(mid)),
+      ]);
+      return [...first, ...second];
+    }
+    return rows;
+  }
+
+  // Ordre des tranches conservé (comme avant), quel que soit l'ordre
+  // d'arrivée des réponses.
+  const parts = await Promise.all(chunkIds(ids, size).map(runChunk));
+  return { data: parts.flat(), errors };
 }
 
 // `limit` accepte un nombre simple (plafond local, propre à cet appel —
