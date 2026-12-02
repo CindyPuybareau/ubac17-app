@@ -56,12 +56,28 @@ const WATCHED_TABLES = [
 ] as const;
 
 // Mounted once at the dashboard root (src/app/dashboard/page.tsx) so it
-// covers every role from a single place. Debounced: a batch write (e.g.
-// "appel express" saving many rsvps at once) fires many change events in
-// a burst, but should only trigger one router.refresh().
+// covers every role from a single place.
+//
+// Rafraîchissement espacé et décalé (check-up du 02/12, base redémarrée le
+// 01/12 vers 20h puis saturée le 02/12 à 11h25, 13h25 et 13h55) : chaque
+// modification faisait recharger le tableau de bord de TOUS les téléphones
+// ouverts au même instant (~100 requêtes chacun) -- 111 réponses de
+// présence en 20 minutes après une notification suffisaient à créer des
+// vagues de rechargements simultanés. Désormais : au plus un
+// rafraîchissement toutes les MIN_REFRESH_INTERVAL_MS par appareil (les
+// modifications arrivées entre-temps sont regroupées dans le suivant), plus
+// un petit décalage aléatoire pour que les appareils ne rechargent pas tous
+// pile ensemble. Le 360° est conservé : chacun voit le changement, avec
+// quelques secondes de délai au plus. Sa propre action reste instantanée
+// (affichage optimiste des boutons, indépendant de ce composant).
+const MIN_REFRESH_INTERVAL_MS = 10_000;
+const FIRST_DELAY_MS = 800;
+const MAX_JITTER_MS = 2_500;
+
 export default function RealtimeSync() {
   const router = useRouter();
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRefreshAtRef = useRef(0);
 
   // Onglet en arrière-plan (autre onglet, appli minimisée, écran verrouillé) :
   // personne ne regarde, inutile de recalculer tout le tableau de bord côté
@@ -83,10 +99,17 @@ export default function RealtimeSync() {
             pendingWhileHiddenRef.current = true;
             return;
           }
-          if (timeoutRef.current) clearTimeout(timeoutRef.current);
+          // Déjà un rafraîchissement prévu : celui-ci l'englobera.
+          if (timeoutRef.current) return;
+          const sinceLast = Date.now() - lastRefreshAtRef.current;
+          const delay =
+            Math.max(FIRST_DELAY_MS, MIN_REFRESH_INTERVAL_MS - sinceLast) +
+            Math.random() * MAX_JITTER_MS;
           timeoutRef.current = setTimeout(() => {
+            timeoutRef.current = null;
+            lastRefreshAtRef.current = Date.now();
             router.refresh();
-          }, 800);
+          }, delay);
         }
       );
     });
@@ -96,6 +119,7 @@ export default function RealtimeSync() {
     function onVisibilityChange() {
       if (document.visibilityState === "visible" && pendingWhileHiddenRef.current) {
         pendingWhileHiddenRef.current = false;
+        lastRefreshAtRef.current = Date.now();
         router.refresh();
       }
     }

@@ -5060,7 +5060,12 @@ export default async function DashboardPage({
       eventIds.length > 0 && allRosterPlayerIds.length > 0
         ? chunkedQuery(
             eventIds,
-            100,
+            // 150 (check-up du 02/12) : une seule requête dans la grande
+            // majorité des cas -- chaque requête de plus coûte ~0,3 s de
+            // vérification des droits en base, quel que soit le nombre de
+            // lignes. chunkedQuery redécoupe tout seul si le plafond de
+            // 1000 lignes est atteint.
+            150,
             (chunk) =>
               supabase
                 .from("rsvps")
