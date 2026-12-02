@@ -53,6 +53,10 @@ const WATCHED_TABLES = [
   // affiche complète/supprimée doit disparaître du Tableau de bord sans
   // F5) -- contrairement à sponsors juste au-dessus, jamais ajoutée là.
   "featured_highlights",
+  // Audit du 02/12 : le motif d'absence arrive APRÈS le clic "Absent"
+  // (champ séparé) -- sans ça, le coach ne le voyait qu'au rechargement
+  // suivant (migration 20261202120000).
+  "rsvp_absence_reasons",
 ] as const;
 
 // Mounted once at the dashboard root (src/app/dashboard/page.tsx) so it
