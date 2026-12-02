@@ -175,8 +175,8 @@ export default function UnlinkedAccountsPanel({
           replié, l'encadré prenait 4 lignes en haut de Membres sur téléphone). */}
       {open && (
         <p className="mt-1 text-xs text-zinc-600">
-          Ces personnes ont créé un compte avec une adresse e-mail qui ne figure sur aucune fiche : elles voient
-          un espace vide. Choisis leur fiche (ou celle de leur enfant) pour les relier.
+          Comptes reliés à rien (la personne voit un espace vide), ou reliés mais pas encore à tous leurs
+          enfants (même e-mail ou même téléphone que la fiche). Choisis la bonne fiche pour les relier.
         </p>
       )}
 
@@ -223,6 +223,12 @@ export default function UnlinkedAccountsPanel({
                   {account.email}
                   {account.phone ? ` · ${account.phone}` : ""}
                 </p>
+                {account.alreadyLinked && (
+                  <p className="mt-1 text-xs text-zinc-600">
+                    Déjà relié(e) dans l&apos;appli, mais pas encore à cet enfant : il n&apos;apparaît pas dans son
+                    espace « Mes enfants ».
+                  </p>
+                )}
 
                 {account.duplicateOf && (
                   <p className="mt-2 rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">

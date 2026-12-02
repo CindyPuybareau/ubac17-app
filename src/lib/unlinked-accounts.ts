@@ -45,6 +45,13 @@ export type UnlinkedAccount = {
   // childFiche : la fiche est celle d'un mineur -- doublon OU parent ayant
   // saisi le nom de son enfant, le Bureau tranche.
   duplicateOf: { playerName: string; email: string | null; childFiche: boolean; lastLoginAt: string | null } | null;
+  // Retour de Cindy du 02/12 (Alice Michaud : "pas visible puisque pas
+  // rattaché", un seul compte dans la liste) : compte DÉJÀ relié à quelque
+  // chose (sa propre fiche, un autre enfant, une équipe coachée...) mais
+  // qui correspond aussi, par e-mail ou téléphone, à la fiche d'un enfant
+  // auquel il n'est pas relié. Seuls les indices sûrs sont proposés pour
+  // ces comptes-là (jamais le seul nom de famille).
+  alreadyLinked: boolean;
   // Incident du 12/11 (Julien RUSKE, vice-président, déconnecté) : son
   // compte "en double" était en réalité celui qu'il utilisait, l'autre
   // n'avait plus servi depuis août. Suppression proposée UNIQUEMENT quand
@@ -61,6 +68,9 @@ type PlayerRow = {
   profile_id: string | null;
   birth_date: string | null;
   archived_at: string | null;
+  registration_email?: string | null;
+  secondary_email?: string | null;
+  pending_parent_email?: string | null;
   registration_phone: string | null;
   mother_phone: string | null;
   father_phone: string | null;
@@ -93,6 +103,14 @@ function nameWords(value: string | null): string[] {
   return normalizeNameForMatching(value)
     .split(/[\s-]+/)
     .filter((w) => w.length >= 3);
+}
+
+function playerEmails(p: PlayerRow): Set<string> {
+  return new Set(
+    [p.registration_email, p.secondary_email, p.pending_parent_email]
+      .map((e) => (e ?? "").trim().toLowerCase())
+      .filter(Boolean)
+  );
 }
 
 function playerPhones(p: PlayerRow): Set<string> {
@@ -133,24 +151,62 @@ export function computeUnlinkedAccounts({
   for (const p of players) if (p.profile_id) linkedProfileIds.add(p.profile_id);
   for (const l of parentLinks) linkedProfileIds.add(l.parent_id);
   for (const c of coachLinks) linkedProfileIds.add(c.coach_id);
+  const parentPairs = new Set(parentLinks.map((l) => `${l.parent_id}:${l.player_id}`));
   const admins = new Set(adminEmails.filter(Boolean).map((e) => e!.trim().toLowerCase()));
 
   // Fiches candidates : actives, hors démo, et pas déjà le compte de
   // quelqu'un (une fiche n'a qu'un seul compte "propre").
   const candidates = players.filter((p) => !p.archived_at && !excludedPlayerIds.has(p.id));
   const phonesByPlayerId = new Map(candidates.map((p) => [p.id, playerPhones(p)]));
+  const emailsByPlayerId = new Map(candidates.map((p) => [p.id, playerEmails(p)]));
   const emailByProfileId = new Map(profiles.map((p) => [p.id, p.email]));
   const lastLoginByProfileId = new Map(profiles.map((p) => [p.id, p.last_login_at]));
 
   const result: UnlinkedAccount[] = [];
   for (const account of profiles) {
-    if (linkedProfileIds.has(account.id)) continue;
+    const accountEmail = (account.email ?? "").trim().toLowerCase();
+    const phone = normalizePhone(account.phone);
+
+    // Compte déjà relié : seulement les enfants qu'il manque, sur indice sûr.
+    if (linkedProfileIds.has(account.id)) {
+      const missing: UnlinkedSuggestion[] = [];
+      for (const p of candidates) {
+        if (!isMinor(p.birth_date)) continue;
+        if (p.profile_id === account.id || parentPairs.has(`${account.id}:${p.id}`)) continue;
+        const byEmail = Boolean(accountEmail) && Boolean(emailsByPlayerId.get(p.id)?.has(accountEmail));
+        const byPhone = Boolean(phone) && Boolean(phonesByPlayerId.get(p.id)?.has(phone!));
+        if (!byEmail && !byPhone) continue;
+        missing.push({
+          playerId: p.id,
+          firstName: p.first_name,
+          lastName: p.last_name,
+          birthDate: p.birth_date,
+          kind: "parent",
+          reason: byEmail ? "Même e-mail que sur la fiche" : "Même téléphone que sur la fiche",
+        });
+      }
+      if (missing.length > 0) {
+        result.push({
+          profileId: account.id,
+          firstName: account.first_name,
+          lastName: account.last_name,
+          email: account.email,
+          phone: account.phone,
+          lastLoginAt: account.last_login_at,
+          suggestions: missing.slice(0, MAX_SUGGESTIONS),
+          duplicateOf: null,
+          alreadyLinked: true,
+          // Un compte en service : jamais supprimable d'ici.
+          canDelete: false,
+        });
+      }
+      continue;
+    }
     if (account.email && admins.has(account.email.trim().toLowerCase())) continue;
 
     const first = normalizeNameForMatching(account.first_name);
     const last = normalizeNameForMatching(account.last_name);
     const lastWords = nameWords(account.last_name);
-    const phone = normalizePhone(account.phone);
 
     const suggestions: UnlinkedSuggestion[] = [];
     let duplicateOf: UnlinkedAccount["duplicateOf"] = null;
@@ -199,6 +255,17 @@ export function computeUnlinkedAccounts({
       // Parent : uniquement vers une fiche d'enfant mineur, jamais vers un
       // adulte (un adulte a son propre compte, pas un "parent").
       if (!isMinor(p.birth_date)) continue;
+      if (accountEmail && emailsByPlayerId.get(p.id)?.has(accountEmail)) {
+        suggestions.push({
+          playerId: p.id,
+          firstName: p.first_name,
+          lastName: p.last_name,
+          birthDate: p.birth_date,
+          kind: "parent",
+          reason: "Même e-mail que sur la fiche",
+        });
+        continue;
+      }
       if (phone && phonesByPlayerId.get(p.id)?.has(phone)) {
         suggestions.push({
           playerId: p.id,
@@ -238,7 +305,13 @@ export function computeUnlinkedAccounts({
     // Les indices les plus sûrs d'abord : même personne, puis téléphone,
     // puis nom de famille seul.
     const rank = (s: UnlinkedSuggestion) =>
-      s.kind === "self" ? 0 : s.reason.startsWith("Même téléphone") ? 1 : 2;
+      s.kind === "self"
+        ? 0
+        : s.reason.startsWith("Même e-mail")
+          ? 1
+          : s.reason.startsWith("Même téléphone")
+            ? 2
+            : 3;
     kept.sort((a, b) => rank(a) - rank(b));
 
     result.push({
@@ -250,6 +323,7 @@ export function computeUnlinkedAccounts({
       lastLoginAt: account.last_login_at,
       suggestions: kept.slice(0, MAX_SUGGESTIONS),
       duplicateOf,
+      alreadyLinked: false,
       canDelete: isSafeToDelete(account.last_login_at, duplicateOf),
     });
   }
