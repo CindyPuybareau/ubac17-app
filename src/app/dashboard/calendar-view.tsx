@@ -2002,11 +2002,24 @@ export default function CalendarView({
     // viewer ne doit jamais s'afficher deux fois, même s'il a été filtré
     // de `base` par ailleurs (équipe/type masqués).
     if (!showClubMatches || !clubMatches) return base;
+    // Retour de Cindy du 02/12 (Patrice, coach U18 ET U11X : "quand il
+    // clique sur Tout le club il ne voit pas ceux qui l'intéressent") : les
+    // matchs de SES AUTRES équipes (pastille non sélectionnée) étaient
+    // retirés des deux côtés -- de `base` par la pastille, et de la liste du
+    // club par le dédoublonnage contre localEvents. "Tout le club" doit au
+    // contraire montrer tous les matchs : ceux de ses autres équipes
+    // reviennent ici avec leur vraie carte (réponse de présence,
+    // Organisation...), pas la version "consultation seule" du club.
+    // Le filtre par type (hiddenEventTypes) reste respecté (afterTypeFilter).
+    const baseIds = new Set(base.map((e) => e.id));
+    const ownOtherTeamMatches = afterTypeFilter.filter(
+      (e) => !baseIds.has(e.id) && e.event_type === "MATCH"
+    );
     const ownIds = new Set(localEvents.map((e) => e.id));
     const extra = clubMatches.filter(
       (e) => !ownIds.has(e.id) && (skipHiddenTypesFilter || !isHiddenByTypeFilter(e, hiddenEventTypes))
     );
-    return [...base, ...extra].sort(byStartTime);
+    return [...base, ...ownOtherTeamMatches, ...extra].sort(byStartTime);
     // matchesTeamFilter et byStartTime sont des fonctions déclarées dans le
     // corps du composant (pas des Hooks) ; leurs propres dépendances sont
     // déjà listées ci-dessous, à leur place.
