@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronDown,
@@ -64,6 +64,8 @@ import MatchTasksPanel from "./match-tasks-panel";
 import MatchScore from "./match-score";
 import MatchEmarqueCode from "./match-emarque-code";
 import { MatchSheetsLink } from "./match-sheets-context";
+import { useTrainingsWindow } from "./trainings-window-context";
+import ClubLoader from "./club-loader";
 import TeamSelectorPills from "./team-selector-pills";
 import { clearAbsenceReason } from "./absence-reason-field";
 import WeekendStrip, {
@@ -281,6 +283,9 @@ function buildMonthGrid(monthDate: Date): Date[] {
   }
   return days;
 }
+
+// Au-delà, les flèches du mois se débloquent même sans réponse (navigateToMonth).
+const MONTH_LOAD_TIMEOUT_MS = 20_000;
 
 const weekdayLabels = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 
@@ -1100,7 +1105,6 @@ export default function CalendarView({
   const todayKey = toKey(today);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [isMonthPending, startMonthTransition] = useTransition();
   // Retour de Cindy du 05/09 ("le calendrier ralentit tout") : les
   // entraînements récurrents affichés dans la grille ne sont plus chargés
   // sur toute la saison, seulement autour du mois demandé par ?month=...
@@ -2063,31 +2067,70 @@ export default function CalendarView({
   // jours, juste plus d'encart séparé qui doublonnait l'info.
   const nearBirthdays = useMemo(() => upcomingBirthdays(birthdayMembers), [birthdayMembers]);
 
-  // Retour de Cindy du 05/09 : changer de mois redemande désormais la page
-  // avec le bon ?month=... (préservant les autres paramètres, ex: ?tab=...)
-  // pour que le serveur recharge les entraînements de CE mois précis --
-  // exactement le même principe que dashboard-tabs.tsx pour les espaces.
-  // L'état local (viewMonth/selectedDate) change immédiatement, pour un
-  // retour visuel sans attendre l'aller-retour ; seuls les entraînements
-  // du nouveau mois arrivent un instant après.
+  // Changer de mois (refait le 07/12, base arrêtée deux fois pendant un
+  // défilement des mois : chaque flèche rechargeait toute la page, jusqu'à 10
+  // fois en 3 secondes pour une seule personne). Règle choisie par Cindy :
+  // mois par mois, et on ne passe pas au suivant tant que tout n'est pas
+  // chargé.
+  // - mois déjà chargé (useTrainingsWindow) : affiché tout de suite, aucune
+  //   requête, on note juste ?month=... dans l'adresse ;
+  // - sinon : un rechargement, flèches et glissement du doigt bloqués jusqu'à
+  //   l'arrivée des données (monthLoading), donc jamais deux à la fois.
+  // Plus de préchargement au survol/toucher des flèches : c'était un
+  // rechargement complet de plus à chaque appui.
   function monthParamFor(d: Date) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   }
 
-  function hrefForMonth(d: Date) {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("month", monthParamFor(d));
-    return `/dashboard?${params.toString()}`;
+  const loadedWindow = useTrainingsWindow();
+  const loadedStart = loadedWindow?.start ?? null;
+  const loadedEnd = loadedWindow?.end ?? null;
+  // Vrai de la demande jusqu'à l'arrivée RÉELLE de la nouvelle période. Pas
+  // useTransition : il repasse à "terminé" avant que les données soient là
+  // (vérifié), les flèches se débloqueraient trop tôt.
+  const [monthLoad, setMonthLoad] = useState<"idle" | "loading" | "late">("idle");
+  const monthLoading = monthLoad === "loading";
+  const loadedKey = `${loadedStart}|${loadedEnd}`;
+  const [prevLoadedKey, setPrevLoadedKey] = useState(loadedKey);
+  if (loadedKey !== prevLoadedKey) {
+    setPrevLoadedKey(loadedKey);
+    setMonthLoad("idle");
   }
+  // Filet de sécurité (réseau coupé, erreur serveur) : les flèches ne doivent
+  // pas rester bloquées, mais un mois jamais arrivé ne doit pas non plus passer
+  // pour un mois sans entraînement -- message et bouton "Réessayer" plus bas.
+  useEffect(() => {
+    if (!monthLoading) return;
+    const timer = setTimeout(() => setMonthLoad("late"), MONTH_LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [monthLoading]);
 
   function navigateToMonth(d: Date) {
-    startMonthTransition(() => {
-      router.push(hrefForMonth(d));
-    });
-  }
+    const params = new URLSearchParams(window.location.search);
+    const alreadyInUrl = params.get("month") === monthParamFor(d);
+    params.set("month", monthParamFor(d));
+    const href = `/dashboard?${params.toString()}`;
 
-  function prefetchMonth(d: Date) {
-    router.prefetch(hrefForMonth(d));
+    // La grille entière, cases grises des mois voisins comprises.
+    const days = buildMonthGrid(d);
+    const gridEnd = new Date(days[days.length - 1]);
+    gridEnd.setHours(23, 59, 59, 0);
+    const isLoaded =
+      loadedStart !== null &&
+      loadedEnd !== null &&
+      days[0] >= new Date(loadedStart) &&
+      gridEnd <= new Date(loadedEnd);
+    setMonthLoad(isLoaded ? "idle" : "loading");
+    if (isLoaded) {
+      window.history.replaceState(null, "", href);
+    } else if (alreadyInUrl) {
+      // "Réessayer" : même adresse, il faut forcer la demande.
+      router.refresh();
+    } else {
+      // scroll: false -- sinon la page remonte tout en haut à l'arrivée du
+      // mois, alors qu'on regarde la grille (vérifié).
+      router.replace(href, { scroll: false });
+    }
   }
 
   function goToday() {
@@ -2099,27 +2142,18 @@ export default function CalendarView({
 
   function step(amount: number) {
     setSlideDir(amount);
-    const d = new Date(viewMonth);
-    d.setMonth(d.getMonth() + amount);
+    // Même jour dans le mois voulu, ou son dernier jour s'il est plus court :
+    // un simple setMonth() depuis un 31 sautait février (31 janvier -> 3 mars).
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth() + amount;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const d = new Date(year, month, Math.min(viewMonth.getDate(), lastDay));
     setViewMonth(d);
     setSelectedDate(d);
     navigateToMonth(d);
   }
 
   const selectedKey = toKey(selectedDate);
-
-  // Précalculés pour le préchargement au survol des flèches (voir leur
-  // onMouseEnter plus bas) -- même principe que dashboard-tabs.tsx.
-  const prevMonthDate = useMemo(() => {
-    const d = new Date(viewMonth);
-    d.setMonth(d.getMonth() - 1);
-    return d;
-  }, [viewMonth]);
-  const nextMonthDate = useMemo(() => {
-    const d = new Date(viewMonth);
-    d.setMonth(d.getMonth() + 1);
-    return d;
-  }, [viewMonth]);
 
   const headerLabel = viewMonth.toLocaleDateString("fr-FR", {
     month: "long",
@@ -2239,7 +2273,7 @@ export default function CalendarView({
     const start = touchStartRef.current;
     touchStartRef.current = null;
     const t = e.changedTouches[0];
-    if (!start || !t || isMonthPending) return;
+    if (!start || !t || monthLoading) return;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
     if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
@@ -3703,16 +3737,16 @@ export default function CalendarView({
               "Matchs officiels" -- ces événements viennent de la synchro
               FFBB (onglet FFBB), pas d'une création à la main ici. */}
 
+          {/* Espaces réduits sur téléphone (07/12) : à 360px de large, les mois
+              longs (septembre, novembre, décembre) faisaient passer "+" et
+              Liste / Mois à la ligne. */}
           {view === "month" && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <button
                 onClick={() => step(-1)}
-                onMouseEnter={() => prefetchMonth(prevMonthDate)}
-                onFocus={() => prefetchMonth(prevMonthDate)}
-                onTouchStart={() => prefetchMonth(prevMonthDate)}
                 aria-label="Précédent"
-                disabled={isMonthPending}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-navy text-white transition-colors hover:bg-navy-dark disabled:opacity-60"
+                disabled={monthLoading}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-navy text-white transition-colors hover:bg-navy-dark disabled:cursor-wait disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -3721,30 +3755,23 @@ export default function CalendarView({
                   grille du mois. La fonction "revenir au mois courant"
                   (utile après avoir navigué ailleurs) est conservée en
                   fusionnant avec la navigation de mois -- le libellé du
-                  mois lui-même redevient cliquable, mêmes préchargements
-                  au survol que l'ancien bouton. Retour de Cindy du 09/11 :
+                  mois lui-même redevient cliquable. Retour de Cindy du 09/11 :
                   replacé ENTRE les deux flèches (au lieu d'après les
                   deux) -- "‹ Novembre 2026 ›", pas "‹ › Novembre 2026". */}
               <button
                 type="button"
                 onClick={goToday}
-                onMouseEnter={() => prefetchMonth(today)}
-                onFocus={() => prefetchMonth(today)}
-                onTouchStart={() => prefetchMonth(today)}
-                disabled={isMonthPending}
+                disabled={monthLoading}
                 title="Revenir au mois en cours"
-                className="rounded-full px-1.5 py-0.5 text-sm font-semibold capitalize text-zinc-900 transition-colors hover:bg-zinc-100 disabled:opacity-60"
+                className="whitespace-nowrap rounded-full px-1 py-0.5 text-sm font-semibold capitalize text-zinc-900 transition-colors hover:bg-zinc-100 disabled:cursor-wait sm:px-1.5"
               >
                 {headerLabel}
               </button>
               <button
                 onClick={() => step(1)}
-                onMouseEnter={() => prefetchMonth(nextMonthDate)}
-                onFocus={() => prefetchMonth(nextMonthDate)}
-                onTouchStart={() => prefetchMonth(nextMonthDate)}
                 aria-label="Suivant"
-                disabled={isMonthPending}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-navy text-white transition-colors hover:bg-navy-dark disabled:opacity-60"
+                disabled={monthLoading}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-navy text-white transition-colors hover:bg-navy-dark disabled:cursor-wait disabled:opacity-40"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -3834,7 +3861,7 @@ export default function CalendarView({
               <button
                 onClick={() => setView("list")}
                 title="Liste"
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors sm:px-3 ${
                   view === "list" ? "bg-navy text-white" : "text-zinc-500 hover:bg-zinc-50"
                 }`}
               >
@@ -3844,7 +3871,7 @@ export default function CalendarView({
               <button
                 onClick={() => setView("month")}
                 title="Mois"
-                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors sm:px-3 ${
                   view === "month" ? "bg-navy text-white" : "text-zinc-500 hover:bg-zinc-50"
                 }`}
               >
@@ -3962,12 +3989,44 @@ export default function CalendarView({
         />
       )}
 
+      {view === "month" && monthLoad === "late" && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          Les entraînements de ce mois ne sont pas encore arrivés.
+          <button
+            type="button"
+            onClick={() => navigateToMonth(viewMonth)}
+            className="flex items-center gap-1 rounded-full bg-navy px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-navy-dark"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            Réessayer
+          </button>
+        </div>
+      )}
+
       {view === "month" && (
       <div
-        className="w-full max-w-full overflow-hidden"
+        aria-busy={monthLoading}
+        // -m-1 p-1 : overflow-hidden sert à l'animation de glissement, mais il
+        // coupait le contour jaune d'aujourd'hui (3px hors de la case) un lundi
+        // ou un dimanche (retour de Cindy du 07/12, sur téléphone).
+        className="relative -m-1 overflow-hidden p-1"
         onTouchStart={onGridTouchStart}
         onTouchEnd={onGridTouchEnd}
       >
+        {/* Posé PAR-DESSUS la grille, sans rien décaler : sinon un mois en
+            cours de chargement ressemble à un mois sans entraînement. En haut
+            de la grille, pas au centre : sur téléphone, le centre est souvent
+            hors de l'écran au moment où l'on touche la flèche. */}
+        {monthLoading && (
+          <div className="absolute inset-0 z-10 flex items-start justify-center rounded-xl bg-white/60 pt-8 backdrop-blur-[2px] sm:pt-24">
+            <div className="rounded-2xl border border-zinc-100 bg-white px-8 py-6 shadow-lg">
+              <ClubLoader label={`Chargement ${/^[ao]/.test(headerLabel) ? "d'" : "de "}${headerLabel}...`} />
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {weekdayLabels.map((label) => (
             <div
@@ -4352,7 +4411,13 @@ export default function CalendarView({
           </p>
         </div>
 
-        {detailEvents.length === 0 && detailBirthdays.length === 0 ? (
+        {detailEvents.length === 0 && detailBirthdays.length === 0 && monthLoad !== "idle" ? (
+          // Mois pas encore arrivé : surtout pas "Rien de prévu", on n'en sait
+          // rien.
+          <div
+            className={`h-36 rounded-2xl border border-zinc-100 bg-white/60 ${monthLoading ? "animate-pulse" : ""}`}
+          />
+        ) : detailEvents.length === 0 && detailBirthdays.length === 0 ? (
           // Journée vide (retour de Cindy du 13/11) : un petit mot plutôt
           // qu'un "Aucun événement" sec.
           <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-zinc-200 bg-white/60 px-4 py-6 text-center">

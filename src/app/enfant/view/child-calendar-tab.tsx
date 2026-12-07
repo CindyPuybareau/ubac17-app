@@ -287,8 +287,12 @@ export default function ChildCalendarTab({
   const detailBirthdays = birthdaysByMonthDay.get(monthDayKey(selectedDate)) ?? [];
 
   function step(amount: number) {
-    const d = new Date(viewMonth);
-    d.setMonth(d.getMonth() + amount);
+    // Même calcul que calendar-view.tsx : depuis un 31, un simple setMonth()
+    // sautait un mois court (31 janvier -> 3 mars).
+    const year = viewMonth.getFullYear();
+    const month = viewMonth.getMonth() + amount;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const d = new Date(year, month, Math.min(viewMonth.getDate(), lastDay));
     setViewMonth(d);
     setSelectedDate(d);
   }
