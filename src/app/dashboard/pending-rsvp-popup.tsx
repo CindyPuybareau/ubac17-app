@@ -143,7 +143,12 @@ export default function PendingRsvpPopup({
   if (closed || visibleItems.length === 0) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    // data-rsvp-popup : repéré par highlight-popup.tsx, pour que l'affiche
+    // d'arrivée ne s'ouvre jamais par-dessus une demande de présence.
+    <div
+      data-rsvp-popup
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
       <div className="flex max-h-[85vh] w-full max-w-md flex-col overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <p className="text-sm font-bold text-zinc-900">
