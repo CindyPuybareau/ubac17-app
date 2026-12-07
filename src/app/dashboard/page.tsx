@@ -1,4 +1,4 @@
-import { familyCompanionsTotal, groupByFamily, type CompanionsFamilyLine } from "@/lib/event-companions";
+import { groupByFamily, type CompanionsFamilyLine } from "@/lib/event-companions";
 import {
   mapAidRow,
   mapRefundRow,
@@ -3033,6 +3033,34 @@ export default async function DashboardPage({
     }));
 
     const adminPaidParticipantsByCollecteId = await adminPaidParticipantsPromise;
+    // "Tout le club" = les joueurs d'équipe ET les fiches sans équipe
+    // (dirigeants, coachs qui ne jouent pas). Retour de Cindy du 07/12
+    // (Christian, coach U13F) : il répondait "Présent" au Noël de l'UBAC, sa
+    // réponse était bien enregistrée, mais ni la carte du Bureau ni l'export
+    // Excel ne le montraient -- 5 présents manquaient au total.
+    const teamlessRoster: RosterPlayer[] = (playersRes.data ?? [])
+      .filter(
+        (p) =>
+          !(p as { archived_at?: string | null }).archived_at &&
+          (teamsByPlayerId.get(p.id) ?? []).length === 0
+      )
+      .map((p) => ({
+        id: p.id,
+        first_name: p.first_name,
+        last_name: p.last_name,
+        position: null,
+        nextEventStatus: null,
+        birthDate: p.birth_date,
+      }));
+    // Jamais les joueurs démo dans les présences d'un événement "tout le club"
+    // (retour de Cindy du 19/11 : la réponse de test du compte démo
+    // apparaissait sur le Noël de l'UBAC).
+    const wholeClubRoster: RosterPlayer[] = Array.from(
+      new Map(
+        [...unionRoster(rosterByTeam), ...teamlessRoster].map((p) => [p.id, p] as const)
+      ).values()
+    ).filter((p) => !demoPlayerIds.has(p.id));
+
     adminUpcomingEvents = adminEventsData.map((e) => {
       const team = e.teams as unknown as {
         id: string;
@@ -3077,10 +3105,7 @@ export default async function DashboardPage({
                       .map((p: RosterPlayer) => [p.id, p] as const)
                   ).values()
                 )
-              : // Jamais les joueurs démo dans les présences d'un événement "tout le
-                // club" (retour de Cindy du 19/11 : la réponse de test du compte
-                // démo apparaissait sur le Noël de l'UBAC).
-                unionRoster(rosterByTeam).filter((p) => !demoPlayerIds.has(p.id));
+              : wholeClubRoster;
       const paidInfo = resolvePaidInfo(
         attachCotisationsToCollectes(e.collectes, adminPaidParticipantsByCollecteId)
       );
@@ -3132,7 +3157,7 @@ export default async function DashboardPage({
         absentPlayers: buildAbsentPlayers(rsvpsByEvent, e.id, eventRoster),
         ...(e.ask_companions
           ? (() => {
-              const byPlayer = buildCompanionsByPlayer(rsvpsByEvent, e.id);
+              const byPlayer = buildCompanionsByPlayer(rsvpsByEvent, e.id, eventRoster);
               // Un parent licencié (ex. Basile LAMOURET, Séniors) répond
               // aussi pour lui-même : sa propre fiche (players.profile_id =
               // son compte) rejoint la famille de ses enfants, pour un seul
@@ -3158,7 +3183,14 @@ export default async function DashboardPage({
                       .join(" ");
                   }),
                   teams: Array.from(
-                    new Set(ids.flatMap((id) => (teamsByPlayerId.get(id) ?? []).map((t) => t.name ?? t.category ?? "")))
+                    new Set(
+                      ids.flatMap((id) => {
+                        const teams = teamsByPlayerId.get(id) ?? [];
+                        return teams.length > 0
+                          ? teams.map((t) => t.name ?? t.category ?? "")
+                          : ["Dirigeant / coach"];
+                      })
+                    )
                   ).filter(Boolean),
                   present: ids.length,
                   companions: Math.max(0, ...ids.map((id) => byPlayer[id] ?? 0)),
@@ -3166,7 +3198,9 @@ export default async function DashboardPage({
                 .sort((a, b) => (a.names[0] ?? "").localeCompare(b.names[0] ?? "", "fr"));
               return {
                 companionsByPlayerId: byPlayer,
-                companionsTotal: familyCompanionsTotal(byPlayer, links),
+                // La somme des lignes, pour que le total de l'export tombe
+                // toujours juste.
+                companionsTotal: families.reduce((sum, f) => sum + f.companions, 0),
                 companionsFamilies: families,
               };
             })()
