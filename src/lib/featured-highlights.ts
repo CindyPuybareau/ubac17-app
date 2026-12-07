@@ -15,7 +15,44 @@ export type FeaturedHighlight = {
   endDate: string | null;
   eventId: string | null;
   eventStartTime: string | null;
+  createdAt: string;
 };
+
+// Jour de l'événement lié, à l'heure de Paris (une soirée à 23 h UTC tombe déjà
+// le lendemain en France), au format AAAA-MM-JJ.
+export function highlightEventDay(highlight: FeaturedHighlight): string | null {
+  return highlight.eventStartTime ? parisDay(new Date(highlight.eventStartTime)) : null;
+}
+
+function parisDay(date: Date): string {
+  return date.toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+}
+
+// Affiche à ouvrir à l'arrivée (highlight-popup.tsx) : la plus récente pas
+// encore vue, parmi celles qui sont encore d'actualité :
+// - liée à un événement : jusqu'au jour de l'événement compris ;
+// - sans événement : pendant ses 3 premières semaines. Beaucoup d'affiches
+//   n'ont pas de date de fin, et un nouveau membre ne doit pas voir défiler
+//   toutes les annonces de la saison.
+const POPUP_MAX_AGE_DAYS = 21;
+
+export function pickHighlightToOpen(
+  highlights: FeaturedHighlight[],
+  seenIds: Set<string>,
+  now: Date
+): FeaturedHighlight | null {
+  const today = parisDay(now);
+  const oldestAllowed = now.getTime() - POPUP_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+  return (
+    highlights
+      .filter((h) => {
+        if (seenIds.has(h.id)) return false;
+        const eventDay = highlightEventDay(h);
+        return eventDay ? eventDay >= today : new Date(h.createdAt).getTime() >= oldestAllowed;
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null
+  );
+}
 
 export async function getActiveFeaturedHighlights(
   supabase: SupabaseClient
@@ -23,7 +60,7 @@ export async function getActiveFeaturedHighlights(
   const today = new Date().toISOString().slice(0, 10);
   const { data, error } = await supabase
     .from("featured_highlights")
-    .select("id, title, image_url, link_url, end_date, event_id, events(start_time)")
+    .select("id, title, image_url, link_url, end_date, event_id, created_at, events(start_time)")
     .or(`end_date.is.null,end_date.gte.${today}`)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
@@ -43,6 +80,7 @@ export async function getActiveFeaturedHighlights(
       endDate: row.end_date,
       eventId: row.event_id,
       eventStartTime: event?.start_time ?? null,
+      createdAt: row.created_at,
     };
   });
 }

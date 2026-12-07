@@ -85,6 +85,7 @@ import { computeUnlinkedAccounts, type UnlinkedAccount } from "@/lib/unlinked-ac
 import SelfLinkForm from "./self-link-form";
 import { MatchSheetsProvider } from "./match-sheets-context";
 import { TrainingsWindowProvider } from "./trainings-window-context";
+import HighlightPopup from "./highlight-popup";
 import { computeTrainingsWindow } from "@/lib/trainings-window";
 
 // Retour de Cindy du 29/10 ("je veux du propre") : cette liste de colonnes
@@ -5914,6 +5915,12 @@ export default async function DashboardPage({
       <TrainingsWindowProvider start={trainingsWindowStart} end={trainingsWindowEnd}>
         <DashboardTabs tabs={tabs} activeKey={activeTab} />
       </TrainingsWindowProvider>
+      {tabs.length > 0 && (
+        <HighlightPopup
+          highlights={featuredHighlights}
+          calendarSectionKey={activeTab === "admin" ? "home" : activeTab === "coach" ? "calendar" : "planning"}
+        />
+      )}
 
       {/* Cas normalement rare depuis que "Mon espace" couvre aussi un
           adulte inscrit sans enfant (voir le merge de playerRows plus

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Megaphone, X } from "lucide-react";
-import type { FeaturedHighlight } from "@/lib/featured-highlights";
+import { highlightEventDay, type FeaturedHighlight } from "@/lib/featured-highlights";
 
 // Retour de Cindy du 10/11 ("2 côte à côte", puis "il serait bien de
 // toutes les voir avec des flèches à partir de la 3ème") : jusqu'à 2
@@ -153,12 +153,9 @@ function SingleHighlightCard({
 }) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  // Jour de l'événement à l'heure de Paris (une soirée à 23 h UTC tombe
-  // déjà le lendemain en France) -- ?day= ouvre ce jour précis dans le
-  // calendrier (retour de Cindy du 18/11, "pas sur la bonne date").
-  const eventDay = highlight.eventStartTime
-    ? new Date(highlight.eventStartTime).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" })
-    : null;
+  // ?day= ouvre ce jour précis dans le calendrier (retour de Cindy du 18/11,
+  // "pas sur la bonne date").
+  const eventDay = highlightEventDay(highlight);
   const href = highlight.linkUrl
     ? highlight.linkUrl
     : highlight.eventId && eventDay

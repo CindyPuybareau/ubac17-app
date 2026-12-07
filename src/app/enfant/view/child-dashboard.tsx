@@ -15,6 +15,7 @@ import OrgChartButton from "@/app/dashboard/org-chart-button";
 import PenalitesCard from "@/app/dashboard/penalites-card";
 import SpaceDashboardSummary from "@/app/dashboard/space-dashboard-summary";
 import FeaturedHighlightsCard from "@/app/dashboard/featured-highlights-card";
+import HighlightPopup from "@/app/dashboard/highlight-popup";
 import type { FeaturedHighlight } from "@/lib/featured-highlights";
 import type { SpaceDashboardSummary as SpaceDashboardSummaryData } from "@/lib/space-dashboard";
 import type { PlayerYearStatus } from "@/lib/season";
@@ -529,6 +530,7 @@ export default function ChildDashboard({
         </div>
 
         <ChildTileMenu sections={sections} defaultActiveKey="calendar" />
+        <HighlightPopup highlights={featuredHighlights} calendarSectionKey={null} />
       </div>
     </div>
   );
