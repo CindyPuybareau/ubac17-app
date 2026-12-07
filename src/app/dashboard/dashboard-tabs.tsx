@@ -3,6 +3,7 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ClipboardList, Shield, Shirt, Users } from "lucide-react";
+import ClubLoader from "./club-loader";
 
 // Retour de Cindy du 11/09 ("réutiliser le langage visuel déjà en place
 // plutôt qu'en inventer un nouveau") : même icône que le rond de rôle
@@ -34,33 +35,10 @@ export type DashboardTab = {
   icon?: keyof typeof TAB_ICONS;
 };
 
-// Repère de chargement aux couleurs du club (logo qui pulse + barre de
-// progression), repris à l'identique de dashboard/loading.tsx. Retour de
-// Cindy du 06/09 ("c'est moche... logo avec chargement bien placé,
-// centré et tout ! pas de retour à la ligne") : le texte porte désormais
-// whitespace-nowrap -- rien ne justifie qu'une phrase aussi courte se
-// coupe en deux lignes, quelle que soit la largeur de l'écran.
 function SpaceLoadingIndicator() {
   return (
     <div className="flex items-center justify-center rounded-2xl border border-zinc-100 bg-white py-16 shadow-sm">
-      <div className="flex flex-col items-center justify-center gap-3">
-        {/* eslint-disable-next-line @next/next/no-img-element -- même
-            raison que club-reports-section.tsx : le logo doit s'afficher
-            immédiatement, sans dépendre de l'optimisation à la volée de
-            next/image (qui, pour ce court repère de chargement, n'a
-            jamais le temps d'arriver). */}
-        <img src="/logo.png" alt="UBAC" className="h-10 w-10 animate-pulse object-contain" />
-        <div className="h-1.5 w-40 overflow-hidden rounded-full bg-zinc-200">
-          <div className="h-full w-1/3 animate-[loading-bar_1.1s_ease-in-out_infinite] rounded-full bg-ubac-yellow" />
-        </div>
-        <p className="whitespace-nowrap text-sm font-medium text-zinc-500">Chargement de cet espace...</p>
-      </div>
-      <style>{`
-        @keyframes loading-bar {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(300%); }
-        }
-      `}</style>
+      <ClubLoader label="Chargement de cet espace..." />
     </div>
   );
 }

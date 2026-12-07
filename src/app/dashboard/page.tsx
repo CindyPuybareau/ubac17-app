@@ -84,6 +84,8 @@ import {
 import { computeUnlinkedAccounts, type UnlinkedAccount } from "@/lib/unlinked-accounts";
 import SelfLinkForm from "./self-link-form";
 import { MatchSheetsProvider } from "./match-sheets-context";
+import { TrainingsWindowProvider } from "./trainings-window-context";
+import { computeTrainingsWindow } from "@/lib/trainings-window";
 
 // Retour de Cindy du 29/10 ("je veux du propre") : cette liste de colonnes
 // était recopiée à la main dans 8 requêtes `.select(...)` events quasi
@@ -1740,27 +1742,14 @@ export default async function DashboardPage({
   const requestedMonth =
     typeof resolvedSearchParams.month === "string" ? resolvedSearchParams.month : null;
   const now = new Date();
-  const viewedMonthDate =
-    requestedMonth && /^\d{4}-\d{2}$/.test(requestedMonth)
-      ? new Date(Number(requestedMonth.slice(0, 4)), Number(requestedMonth.slice(5, 7)) - 1, 1)
-      : new Date(now.getFullYear(), now.getMonth(), 1);
-  // Un mois de marge de chaque côté du mois affiché : la grille montre
-  // toujours quelques jours du mois précédent/suivant en gris, et un aller
-  // simple vers le mois d'à côté reste possible sans redemander la page
-  // (préchargé au survol des flèches, voir calendar-view.tsx).
-  const trainingsWindowStart = new Date(
-    viewedMonthDate.getFullYear(),
-    viewedMonthDate.getMonth() - 1,
-    1
-  ).toISOString();
-  const trainingsWindowEnd = new Date(
-    viewedMonthDate.getFullYear(),
-    viewedMonthDate.getMonth() + 2,
-    0,
-    23,
-    59,
-    59
-  ).toISOString();
+  // Période chargée autour de ce mois : voir src/lib/trainings-window.ts. Le
+  // calendrier la reçoit (TrainingsWindowProvider plus bas) pour ne redemander
+  // la page que si le mois voulu n'y est pas déjà.
+  const { start: trainingsWindowStart, end: trainingsWindowEnd } = computeTrainingsWindow(
+    requestedMonth,
+    now,
+    isAdmin
+  );
 
   // Ces quatre requêtes ne dépendent que de valeurs déjà connues à ce stade
   // (players, coachedTeams, isAdmin/coachedTeamIds) — jamais les unes des
@@ -5888,7 +5877,9 @@ export default async function DashboardPage({
           headerWeekEvents/showHeaderWeekBanner, calculés plus haut et
           transmis à AdminView/CoachView/FamilyView). */}
       <ClubHelperBanner events={clubHelperEvents} />
-      <DashboardTabs tabs={tabs} activeKey={activeTab} />
+      <TrainingsWindowProvider start={trainingsWindowStart} end={trainingsWindowEnd}>
+        <DashboardTabs tabs={tabs} activeKey={activeTab} />
+      </TrainingsWindowProvider>
 
       {/* Cas normalement rare depuis que "Mon espace" couvre aussi un
           adulte inscrit sans enfant (voir le merge de playerRows plus
