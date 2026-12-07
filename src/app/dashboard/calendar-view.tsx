@@ -66,6 +66,7 @@ import MatchEmarqueCode from "./match-emarque-code";
 import { MatchSheetsLink } from "./match-sheets-context";
 import { useTrainingsWindow } from "./trainings-window-context";
 import ClubLoader from "./club-loader";
+import ClubParticipants from "./club-participants";
 import TeamSelectorPills from "./team-selector-pills";
 import { clearAbsenceReason } from "./absence-reason-field";
 import WeekendStrip, {
@@ -2513,6 +2514,14 @@ export default function CalendarView({
     // agrégés, mais ici pour le bouton de réponse individuel.
     const isClubWideEvent =
       !event.teamId && (!event.targetTeamIds || event.targetTeamIds.length === 0);
+    // Mêmes conditions que la route /api/event-participants.
+    const showClubParticipants =
+      !isBureau &&
+      isClubWideEvent &&
+      !event.targetProfileIds?.length &&
+      event.event_type !== "REUNION" &&
+      event.event_type !== "TRAINING" &&
+      !event.cancelledAt;
     const respondingPlayers = rsvp
       ? rsvp.players.filter(
           (p) =>
@@ -2956,7 +2965,11 @@ export default function CalendarView({
             families={event.companionsFamilies ?? []}
           />
         )}
-        {hasRoster && !event.cancelledAt && (
+        {/* Événement tout le club, hors Bureau : "Qui sera là ?" remplace les
+            pastilles, qui ne comptaient que les équipes du coach, sans aucun
+            nom (07/12). */}
+        {showClubParticipants && <ClubParticipants eventId={event.id} />}
+        {hasRoster && !event.cancelledAt && !showClubParticipants && (
           <RsvpAttendance
             counts={rsvpCounts}
             presentPlayers={event.presentPlayers ?? []}
