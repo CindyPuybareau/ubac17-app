@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Ban, Clock, Shield } from "lucide-react";
 import { formatEventTime, styleFor } from "@/app/dashboard/event-style";
-import { resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, resolveIsHome } from "@/lib/match-display";
+import ExemptCard from "@/app/dashboard/exempt-card";
 import { sortTeamsByGroup, teamLabel } from "@/lib/teams";
 import EmptyState from "@/app/dashboard/empty-state";
 import MatchResultCelebration from "@/components/match-result-celebration";
@@ -36,6 +37,9 @@ function isRecentWin(event: { teamScore: number | null; opponentScore: number | 
 // seule : aucun enfant/bénévole ne peut jamais modifier un score
 // (canEdit toujours à false).
 function ResultRow({ event }: { event: ChildEvent }) {
+  if (isExemptMatch(event.eventType, event.title)) {
+    return <ExemptCard teamName={event.teamName} startTime={event.startTime} />;
+  }
   const style = styleFor(event.eventType);
   const hasScore = event.teamScore !== null && event.opponentScore !== null;
   const alreadyPlayed = new Date(event.startTime).getTime() < new Date().getTime();

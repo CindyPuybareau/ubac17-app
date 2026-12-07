@@ -21,6 +21,7 @@ import {
 } from "./kpi-grid-classes";
 import type { FeaturedHighlight } from "@/lib/featured-highlights";
 import { avatarColor } from "@/lib/avatar-color";
+import { isExemptMatch } from "@/lib/match-display";
 import { sortTeamsByGroup, groupTeamsByPrimarySecondary, getSiblingTeamIds } from "@/lib/teams";
 import CalendarView, { type CalendarRsvpPlayer } from "./calendar-view";
 import FamilyTeamCard, { type FamilyTeamCardData } from "./family-team-card";
@@ -68,6 +69,8 @@ function computePendingRsvpItems(
     .map((p): PendingRsvpItem | null => {
       const nextEvent = events
         .filter((e) => {
+          // Aucune réponse à demander pour un exempt ou un événement annulé (07/12).
+          if (e.cancelledAt || isExemptMatch(e.event_type, e.title)) return false;
           const startMs = new Date(e.start_time).getTime();
           return startMs >= nowMs && startMs - nowMs <= RSVP_POPUP_WINDOW_MS;
         })

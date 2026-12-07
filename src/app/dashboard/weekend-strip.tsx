@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ChevronDown, Home, MapPin, Megaphone, Trophy } from "lucide-react";
-import { parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, parseMatchTitle, resolveIsHome } from "@/lib/match-display";
 import SalleBadge from "./salle-badge";
 import { SALLES } from "./salles";
 
@@ -94,7 +94,8 @@ export function buildWeekendMatches(events: WeekendSourceEvent[], now: Date): We
   const isMatch = (t: string | null) => t === "MATCH" || t === "FRIENDLY";
   return events
     .filter((e) => {
-      if (e.cancelledAt) return false;
+      // Exempt (07/12) : jamais compté dans "X matchs ce week-end".
+      if (e.cancelledAt || isExemptMatch(e.eventType, e.title)) return false;
       if (!isMatch(e.eventType) && e.eventType !== "TOURNAMENT") return false;
       const s = new Date(e.startTime);
       if (s < start || s >= end) return false;

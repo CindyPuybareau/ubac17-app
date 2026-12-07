@@ -5,6 +5,7 @@ import { getMatchOfficialRolesByEventId, type MatchOfficialAssignment } from "@/
 import { runBatched, Semaphore } from "./batch";
 import { listTeamsForOfficialMatches } from "./teams";
 import { getCachedTeams } from "./reference-cache";
+import { isExemptMatch } from "./match-display";
 import type { FfbbRankingEntry } from "./ffbb";
 import { normalizeFfbbPhase, type FfbbPhase } from "./ffbb-phase";
 
@@ -650,7 +651,11 @@ export async function getSpaceDashboardSummary(
     return new Date(parisRef.getFullYear(), parisRef.getMonth(), parisRef.getDate() + 1).toISOString();
   }
 
-  const allUpcoming = ((upcomingRes.data ?? []) as unknown as EventRow[]).slice();
+  // Exempt (07/12) : jamais le "prochain événement" d'une équipe, on passe au
+  // suivant qui a vraiment lieu.
+  const allUpcoming = ((upcomingRes.data ?? []) as unknown as EventRow[]).filter(
+    (r) => !isExemptMatch(r.event_type, r.title)
+  );
 
   // Retour de Cindy du 20/09 ("je n'ai pas les prochains événements des
   // U13M ni des U13M-1") : plus une seule fenêtre "jour" partagée par

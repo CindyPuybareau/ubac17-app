@@ -10,6 +10,7 @@ import { Mail } from "lucide-react";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { chunkedQuery, runBatched, Semaphore } from "@/lib/batch";
 import { logQueryErrors } from "@/lib/query-errors";
+import { isExemptMatch } from "@/lib/match-display";
 import { formatFirstName, formatLastName, formatPersonName } from "@/lib/names";
 import { EMAIL_REPLY_TO } from "@/lib/email";
 import { localDateFromParts } from "@/lib/local-date";
@@ -905,7 +906,14 @@ async function fetchPaidParticipantsByCollecteId(
 // pattern of computing dates in ordinary functions, not inline in JSX/page
 // logic.
 function findNextEventIdByTeamId(
-  eventRows: { id: string; start_time: string; teams: unknown }[]
+  eventRows: {
+    id: string;
+    start_time: string;
+    teams: unknown;
+    title: string | null;
+    event_type: string | null;
+    cancelled_at?: string | null;
+  }[]
 ): Map<string, string> {
   const nowTs = Date.now();
   const map = new Map<string, string>();
@@ -913,6 +921,8 @@ function findNextEventIdByTeamId(
     const team = e.teams as unknown as { id: string } | null;
     if (!team || map.has(team.id)) return;
     if (new Date(e.start_time).getTime() < nowTs) return;
+    // Annulé ou exempt (07/12) : le "prochain événement" est le suivant.
+    if (e.cancelled_at || isExemptMatch(e.event_type, e.title)) return;
     map.set(team.id, e.id);
   });
   return map;

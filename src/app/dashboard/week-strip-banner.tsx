@@ -12,7 +12,8 @@ import {
 } from "@/app/dashboard/event-style";
 import { RsvpAttendance } from "@/app/dashboard/calendar-view";
 import { MatchSheetsLink } from "./match-sheets-context";
-import { parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import ExemptCard from "./exempt-card";
 import RsvpControl from "./rsvp-control";
 import MatchTasksPanel from "./match-tasks-panel";
 import VolunteerNeedsPanel from "./volunteer-needs-panel";
@@ -181,7 +182,8 @@ function isSameDay(a: Date, b: Date) {
 function weekSummary(events: WeekStripEvent[], weekStart: Date, weekEnd: Date): string {
   const inWeek = events.filter((e) => {
     const t = new Date(e.startTime);
-    return t >= weekStart && t < weekEnd;
+    // Un exempt n'est pas un match de la semaine (07/12).
+    return t >= weekStart && t < weekEnd && !isExemptMatch(e.eventType, e.title);
   });
   // Retour de Cindy du 07/09 ("Cette semaine / Rien de prévu cette
   // semaine. c'est redondant") : l'eyebrow "CETTE SEMAINE" juste
@@ -255,6 +257,9 @@ export function DayEventCard({
   // contexte existe déjà (WeekStripBanner, jamais appelé avec ce prop).
   showDate?: boolean;
 }) {
+  if (isExemptMatch(event.eventType, event.title)) {
+    return <ExemptCard teamName={event.teamName} startTime={event.startTime} />;
+  }
   const style = styleFor(event.eventType);
   const parsed = parseMatchTitle(event.title);
   const home = resolveIsHome(event);
@@ -279,17 +284,19 @@ export function DayEventCard({
   // MatchTasksPanel dans ce cas.
   const isTraining = event.eventType === "TRAINING";
   const isTrainingOpenToHelpers = isTraining && event.openToClubHelpers;
-  const hasTasks = !isTraining && (event.roles.length > 0 || event.showCarpool);
+  // Événement annulé (07/12) : plus rien à organiser, comme calendar-view.tsx.
+  const hasTasks = !event.cancelledAt && !isTraining && (event.roles.length > 0 || event.showCarpool);
   const needs = isTrainingOpenToHelpers
     ? event.needs.filter((n) => n.roleCode === ACCOMPAGNEMENT_ROLE_CODE)
     : event.needs;
-  const hasNeeds = (!isTraining || isTrainingOpenToHelpers) && needs.length > 0;
+  const hasNeeds = !event.cancelledAt && (!isTraining || isTrainingOpenToHelpers) && needs.length > 0;
   // "Organisation match à domicile" (retour de Cindy du 17/09) : match
   // officiel/amical à domicile seulement, même règle que calendar-view.tsx
   // (isHomeMatch). `home` (resolveIsHome) retombe sur parseMatchTitle si
   // isHome n'est pas encore renseigné en base -- ce repli reste voulu ici
   // comme pour MatchVenue plus bas (ligne du lieu).
-  const isHomeMatch = event.matchOfficialsEnabled && isMatchType(event.eventType) && home === true;
+  const isHomeMatch =
+    !event.cancelledAt && event.matchOfficialsEnabled && isMatchType(event.eventType) && home === true;
   // Même règle que renderEventCard (calendar-view.tsx) : indépendant de
   // `source` (Bureau/Coach/Famille voient tous ce bloc dès qu'un effectif
   // existe), pas réservé à la Famille comme le bouton Présent/Absent

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChildEvent } from "@/app/enfant/view/child-dashboard";
+import { isExemptMatch } from "./match-display";
 
 // Retour de Cindy du 12/09 ("Matchs officiels du club", puis "il faut que
 // tout espace qui ne soit pas bureau puisse avoir ce petit oeil") : Espace
@@ -33,6 +34,8 @@ export async function getClubOfficialMatches(supabase: SupabaseClient): Promise<
   // même ses propres matchs, qui arrivent par son calendrier à lui.
   return (data ?? [])
     .filter((e) => !(e.teams as unknown as { is_demo: boolean | null } | null)?.is_demo)
+    // Exempt (07/12) : pas de match à aller encourager.
+    .filter((e) => !isExemptMatch(e.event_type, e.title))
     .map((e) => {
     const team = e.teams as unknown as { name: string | null } | null;
     return {
