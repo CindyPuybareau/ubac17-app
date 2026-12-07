@@ -45,18 +45,6 @@ export function groupByFamily(
   return Array.from(groups.values());
 }
 
-// Total des accompagnants : le plus grand nombre déclaré dans chaque
-// famille, une seule fois par famille.
-export function familyCompanionsTotal(
-  companionsByPlayerId: Record<string, number>,
-  parentLinks: { parent_id: string; player_id: string }[]
-): number {
-  return groupByFamily(Object.keys(companionsByPlayerId), parentLinks).reduce(
-    (total, ids) => total + Math.max(0, ...ids.map((id) => companionsByPlayerId[id] ?? 0)),
-    0
-  );
-}
-
 // Détail pour le Bureau et l'export du comptable : une ligne par famille
 // présente (licenciés présents + accompagnants).
 export type CompanionsFamilyLine = { names: string[]; teams: string[]; present: number; companions: number };
