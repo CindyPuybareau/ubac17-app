@@ -50,7 +50,8 @@ import EmptyState from "./empty-state";
 import FfbbRankingTable from "./ffbb-ranking-table";
 import { FFBB_PHASE_1, FFBB_PHASE_2, normalizeFfbbPhase, type FfbbPhase } from "@/lib/ffbb-phase";
 import { formatFirstName, formatLastName, sortByLastName } from "@/lib/names";
-import { parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import ExemptCard from "./exempt-card";
 import { sortTeamsByGroup, teamLabel } from "@/lib/teams";
 import OpponentDisplay from "./opponent-display";
 import MatchVenue from "./match-venue";
@@ -955,6 +956,8 @@ export default function CalendarView({
   // aucune requête de plus. false tant que organisationLoading (on ne sait
   // pas encore), jamais un faux "tout est pourvu" pendant le chargement.
   function needsOrganizing(e: AdminUpcomingEvent) {
+    // Rien à organiser sur un match exempt ou annulé (07/12).
+    if (e.cancelledAt || isExemptMatch(e.event_type, e.title)) return false;
     // Match d'une autre équipe via "Matchs officiels du club" (13/11) :
     // seuls ses rôles d'Organisation match à domicile comptent.
     if (e.readOnlyExternal && !e.volunteeringOpen && e.officialsVolunteeringOpen) {
@@ -1287,6 +1290,8 @@ export default function CalendarView({
     setClubMatches(
       (data ?? [])
         .filter((e) => !(e.teams as unknown as { is_demo: boolean | null } | null)?.is_demo)
+        // Exempt d'une autre équipe (07/12) : pas de match à aller encourager.
+        .filter((e) => !isExemptMatch(e.event_type, e.title))
         .map((e) => {
         const team = e.teams as unknown as { name: string | null } | null;
         return {
@@ -2362,7 +2367,45 @@ export default function CalendarView({
 
   // Une seule carte pour les deux vues : la liste et le detail du jour
   // affichent exactement le meme evenement, avec les memes compteurs.
+  // Match exempt (07/12) : carte à part (exempt-card.tsx), pour "à venir"
+  // comme pour "résultats". Modifier/Supprimer restent possibles pour qui
+  // gère l'équipe ; ni Annuler ni Réactiver, sans objet ici.
+  function renderExemptCard(event: AdminUpcomingEvent) {
+    return (
+      <ExemptCard
+        key={event.id}
+        teamName={event.teamName}
+        startTime={event.start_time}
+        actions={
+          canManageThisEvent(event) && (
+            <div className="-mr-2 -mt-2 flex shrink-0 items-center">
+              <button
+                onClick={() => startEditingEvent(event)}
+                title="Modifier"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => {
+                  setDeleteEventTarget(event);
+                  setDeleteCollecteToo(false);
+                  setDeleteSeriesScope("one");
+                }}
+                title="Supprimer"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-red-400 hover:bg-red-50 hover:text-red-600"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )
+        }
+      />
+    );
+  }
+
   function renderEventCard(event: AdminUpcomingEvent) {
+    if (isExemptMatch(event.event_type, event.title)) return renderExemptCard(event);
     const style = styleFor(event.event_type);
     // "À faire" (retour de Cindy du 18/09, portée "Personnes spécifiques")
     // : un événement sans équipe, de type "Événement club" (OTHER, forcé
@@ -2564,7 +2607,8 @@ export default function CalendarView({
         onSaved={(teamScore, opponentScore) => updateLocalEventScore(event.id, teamScore, opponentScore)}
       />
     );
-    const matchActions = isMatchType(event.event_type) && (
+    // Match annulé (07/12) : ni score, ni e-Marque, ni feuille à remplir.
+    const matchActions = isMatchType(event.event_type) && !event.cancelledAt && (
       <>
         {/* Retour du comptable de Cindy (30/10) : code e-Marque, matchs
             OFFICIELS à domicile uniquement -- saisi par le Bureau
@@ -3015,7 +3059,11 @@ export default function CalendarView({
             pour le besoin Accompagnement -- jamais MatchTasksPanel/
             MatchOfficialsPanel, ni un autre besoin, voir isTrainingOpenToHelpers
             ci-dessous. */}
+        {/* Événement annulé (07/12) : plus rien à organiser, ni ici ni dans
+            la branche Bureau/Coach plus bas. Les inscriptions restent en
+            base et réapparaissent si l'événement est réactivé. */}
         {!canManageEvent &&
+          !event.cancelledAt &&
           (!event.readOnlyExternal || event.volunteeringOpen || event.officialsVolunteeringOpen) &&
           (event.event_type !== "TRAINING" || event.openToClubHelpers) &&
           event.event_type !== "REUNION" &&
@@ -3223,6 +3271,7 @@ export default function CalendarView({
             ni Réunion (retour de Cindy du 16/09) : une réunion Bureau n'a
             ni maillots/goûter ni besoin bénévole à gérer. */}
         {canManageEvent &&
+          !event.cancelledAt &&
           (event.event_type !== "TRAINING" || event.openToClubHelpers) &&
           event.event_type !== "REUNION" &&
           (() => {
@@ -3328,6 +3377,7 @@ export default function CalendarView({
   // qui, le score) et, pour qui gère l'équipe, de quoi corriger une
   // erreur de saisie après coup.
   function renderResultCard(event: AdminUpcomingEvent) {
+    if (isExemptMatch(event.event_type, event.title)) return renderExemptCard(event);
     const style = styleFor(event.event_type);
     const canManageEvent = canManageThisEvent(event);
     // Les vues Résultats/Matchs officiels montrent désormais toute la
@@ -3392,7 +3442,8 @@ export default function CalendarView({
         />
       </span>
     );
-    const scoreOrUpcoming = alreadyPlayed ? (
+    // Match annulé (07/12) : ni score à saisir, ni "À venir", ni e-Marque.
+    const scoreOrUpcoming = event.cancelledAt ? null : alreadyPlayed ? (
       <MatchScore
         eventId={event.id}
         teamScore={event.teamScore}
@@ -3407,7 +3458,7 @@ export default function CalendarView({
         À venir
       </span>
     );
-    const emarqueField = event.event_type === "MATCH" && resolveIsHome(event) === true && (
+    const emarqueField = !event.cancelledAt && event.event_type === "MATCH" && resolveIsHome(event) === true && (
       <MatchEmarqueCode
         eventId={event.id}
         code={event.emarqueCode}
@@ -3965,7 +4016,7 @@ export default function CalendarView({
             const isPast = key < todayKey;
             const symbolItems: DaySymbolItem[] = dayEvents.map((e) => ({
               eventType: e.event_type,
-              cancelled: Boolean(e.cancelledAt),
+              cancelled: Boolean(e.cancelledAt) || isExemptMatch(e.event_type, e.title),
               result:
                 showResultDots && e.teamScore !== null && e.opponentScore !== null
                   ? e.teamScore > e.opponentScore
@@ -4007,6 +4058,17 @@ export default function CalendarView({
                   <div className="hidden sm:flex sm:flex-col sm:gap-0.5">
                     {visible.map((e) => {
                       const { Icon } = symbolFor(e.event_type);
+                      if (isExemptMatch(e.event_type, e.title)) {
+                        return (
+                          <span
+                            key={e.id}
+                            title={`${e.teamName} · exempt, pas de match`}
+                            className="flex w-full min-w-0 items-center justify-start gap-0.5 whitespace-nowrap rounded bg-zinc-100 px-1 py-0.5 text-left text-[10px] font-semibold leading-none text-zinc-500"
+                          >
+                            <span className="min-w-0 truncate">Exempt</span>
+                          </span>
+                        );
+                      }
                       return (
                         <span
                           key={e.id}

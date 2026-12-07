@@ -17,6 +17,16 @@ export function parseMatchTitle(title: string | null): ParsedMatchTitle {
   return { opponent: title, isHome: null };
 }
 
+// Match "Exempt" (retour de Cindy du 07/12) : la FFBB publie une rencontre
+// contre "Exempt" quand l'équipe ne joue PAS ce week-end-là. Correspondance
+// stricte sur le titre ENTIER ("vs Exempt", "@ EXEMPT", "Exempt") et sur les
+// matchs officiels seulement : un vrai adversaire ne peut jamais être pris
+// pour un exempt. Même règle que public.is_exempt_match (base) -- garder les
+// deux identiques.
+export function isExemptMatch(eventType: string | null | undefined, title: string | null | undefined): boolean {
+  return eventType === "MATCH" && /^\s*(?:vs|@)?\s*exempte?\s*$/i.test(title ?? "");
+}
+
 // Centralise un repli déjà dupliqué à plusieurs endroits (salles.ts,
 // week-strip-banner.tsx, child-calendar-tab.tsx) : la colonne events.is_home
 // n'est JAMAIS renseignée par la synchro FFBB (seul le texte "vs "/"@ " du

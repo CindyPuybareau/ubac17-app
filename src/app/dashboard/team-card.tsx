@@ -20,7 +20,7 @@ import { computePlayerYearStatus, getCurrentSeasonLabel } from "@/lib/season";
 import { getSiblingTeamIds, sameCategoryFamily, teamCategoryLabel, teamLabel } from "@/lib/teams";
 import { notifyBureauNewMemberFromClient, notifyCoachesOfNewTeamMember } from "@/lib/member-notifications";
 import { formatEventTime, hasAlreadyStarted, isMatchType, styleFor } from "./calendar-view";
-import { resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, resolveIsHome } from "@/lib/match-display";
 import OpponentDisplay from "./opponent-display";
 import MatchVenue from "./match-venue";
 import MemberDetailModal from "./member-detail-modal";
@@ -571,6 +571,8 @@ export default function TeamCard({
   // onglet resté ouvert plusieurs heures traitait sinon un match déjà
   // passé comme "à venir").
   const teamEvents = (eventsByTeamId[team.id] ?? [])
+    // Exempt (07/12) : pas un "prochain événement".
+    .filter((e) => !isExemptMatch(e.event_type, e.title))
     .filter((e) => !hasAlreadyStarted(e.start_time))
     .slice(0, 3);
 

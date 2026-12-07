@@ -39,7 +39,8 @@ import { hasAlreadyStarted } from "@/app/dashboard/calendar-view";
 import { groupBirthdaysByMonthDay, type BirthdaySource } from "@/app/dashboard/birthdays";
 import EmptyState from "@/app/dashboard/empty-state";
 import MatchVenue from "@/app/dashboard/match-venue";
-import { parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import { isExemptMatch, parseMatchTitle, resolveIsHome } from "@/lib/match-display";
+import ExemptCard from "@/app/dashboard/exempt-card";
 import { formatFirstName } from "@/lib/names";
 import { groupTeamsByPrimarySecondary, teamLabel } from "@/lib/teams";
 import { schoolHolidayFor } from "@/lib/school-holidays";
@@ -474,7 +475,7 @@ export default function ChildCalendarTab({
               // match gagné / perdu.
               const symbolItems: DaySymbolItem[] = dayEvents.map((e) => ({
                 eventType: e.eventType,
-                cancelled: Boolean(e.cancelledAt),
+                cancelled: Boolean(e.cancelledAt) || isExemptMatch(e.eventType, e.title),
                 result:
                   e.teamScore !== null && e.opponentScore !== null
                     ? e.teamScore > e.opponentScore
@@ -755,6 +756,9 @@ export function EventRow({
   extra?: ReactNode;
   celebrateWins?: boolean;
 }) {
+  if (isExemptMatch(event.eventType, event.title)) {
+    return <ExemptCard teamName={event.teamName} startTime={event.startTime} className={faded ? "opacity-60" : ""} />;
+  }
   const style = styleFor(event.eventType);
   const parsed = parseMatchTitle(event.title);
   const home = resolveIsHome(event);

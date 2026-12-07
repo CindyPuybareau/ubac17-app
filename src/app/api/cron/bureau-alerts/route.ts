@@ -308,6 +308,9 @@ async function runVolunteerNeedRemindersForStage(
   const { data: eventsData, error: eventsError } = await supabase
     .from("events")
     .select("id, title, start_time, team_id, target_team_ids")
+    // Annulé ou exempt (07/12, voir la migration exempt_matches) : aucun
+    // bénévole à chercher -- match-reminders filtrait déjà, pas ce rappel-ci.
+    .is("cancelled_at", null)
     .gte("start_time", targetDay.toISOString())
     .lt("start_time", dayAfter.toISOString());
 

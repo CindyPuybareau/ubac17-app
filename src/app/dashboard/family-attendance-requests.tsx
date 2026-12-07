@@ -2,6 +2,7 @@
 
 import { BellRing } from "lucide-react";
 import { formatEventTime, styleFor } from "./event-style";
+import { isExemptMatch } from "@/lib/match-display";
 import RsvpControl from "./rsvp-control";
 import SalleBadge from "./salle-badge";
 import type { AdminUpcomingEvent } from "./page";
@@ -17,6 +18,8 @@ function pendingRequests(
   const now = Date.now();
   return events
     .filter((e) => e.attendanceRequestedAt !== null)
+    // Aucune réponse à relancer pour un exempt ou un événement annulé (07/12).
+    .filter((e) => !e.cancelledAt && !isExemptMatch(e.event_type, e.title))
     .filter((e) => new Date(e.start_time).getTime() >= now)
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
     .map((event) => {
