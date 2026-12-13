@@ -154,14 +154,17 @@ export default function MatchTasksPanel({
         .maybeSingle();
       const title = "Rôle attribué";
       const body = `${rosterName(playerId)} s'occupe de : ${roleLabel}.`;
-      await supabase.from("notifications").insert({
-        team_id: event?.team_id ?? null,
-        target_team_ids: event?.target_team_ids ?? null,
-        event_id: eventId,
-        title,
-        body,
-        url: "/dashboard",
+      // notify_team_action (audit du 13/12) : l'insert direct était refusé
+      // pour un parent, seule l'attribution passait. Équipe(s) déduites de
+      // l'événement par la base.
+      const { error: notifyError } = await supabase.rpc("notify_team_action", {
+        p_event_id: eventId,
+        p_title: title,
+        p_body: body,
       });
+      if (notifyError) {
+        console.error("[MatchTasksPanel] notification équipe échouée:", notifyError);
+      }
       await sendTeamPush({
         teamId: event?.team_id ?? null,
         targetTeamIds: event?.target_team_ids ?? null,
