@@ -161,13 +161,15 @@ export async function notifyMatchOfficialAssigned(
   const title = "Organisation match à domicile";
   const body = `${roleLabel} : ${params.assigneeName} — ${params.eventTitle ?? "un match"}, ${dateLabel}.`;
 
-  const { error } = await supabase.from("notifications").insert({
-    team_id: params.teamId,
-    event_id: params.eventId,
-    title,
-    body,
-    url: "/dashboard",
-    category: "ORGANISATION_NEED",
+  // notify_team_action (audit du 13/12) : un insert direct était refusé par
+  // la base quand l'inscription venait d'un coach d'une AUTRE équipe ou d'un
+  // parent -- l'inscription passait, la cloche restait vide. La fonction
+  // vérifie elle-même que la personne vient d'agir sur ce match.
+  const { error } = await supabase.rpc("notify_team_action", {
+    p_event_id: params.eventId,
+    p_title: title,
+    p_body: body,
+    p_category: "ORGANISATION_NEED",
   });
   if (error) {
     console.error("[notifyMatchOfficialAssigned] notification équipe échouée:", error);
