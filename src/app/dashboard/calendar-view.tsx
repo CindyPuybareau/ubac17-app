@@ -67,6 +67,7 @@ import { MatchSheetsLink } from "./match-sheets-context";
 import { useTrainingsWindow } from "./trainings-window-context";
 import ClubLoader from "./club-loader";
 import ClubParticipants from "./club-participants";
+import { isWholeClubEvent } from "@/lib/event-audience";
 import TeamSelectorPills from "./team-selector-pills";
 import { clearAbsenceReason } from "./absence-reason-field";
 import WeekendStrip, {
@@ -2517,11 +2518,13 @@ export default function CalendarView({
     // Mêmes conditions que la route /api/event-participants.
     const showClubParticipants =
       !isBureau &&
-      isClubWideEvent &&
-      !event.targetProfileIds?.length &&
-      event.event_type !== "REUNION" &&
-      event.event_type !== "TRAINING" &&
-      !event.cancelledAt;
+      !event.cancelledAt &&
+      isWholeClubEvent({
+        teamId: event.teamId,
+        targetTeamIds: event.targetTeamIds,
+        targetProfileIds: event.targetProfileIds,
+        eventType: event.event_type,
+      });
     const respondingPlayers = rsvp
       ? rsvp.players.filter(
           (p) =>

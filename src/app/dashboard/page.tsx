@@ -85,6 +85,7 @@ import { computeUnlinkedAccounts, type UnlinkedAccount } from "@/lib/unlinked-ac
 import SelfLinkForm from "./self-link-form";
 import { MatchSheetsProvider } from "./match-sheets-context";
 import { TrainingsWindowProvider } from "./trainings-window-context";
+import { countsInWholeClubEvent } from "@/lib/event-audience";
 import HighlightPopup from "./highlight-popup";
 import { computeTrainingsWindow } from "@/lib/trainings-window";
 
@@ -3039,11 +3040,14 @@ export default async function DashboardPage({
     // (Christian, coach U13F) : il répondait "Présent" au Noël de l'UBAC, sa
     // réponse était bien enregistrée, mais ni la carte du Bureau ni l'export
     // Excel ne le montraient -- 5 présents manquaient au total.
-    const teamlessRoster: RosterPlayer[] = (playersRes.data ?? [])
-      .filter(
-        (p) =>
-          !(p as { archived_at?: string | null }).archived_at &&
-          (teamsByPlayerId.get(p.id) ?? []).length === 0
+    // Règle commune avec "Qui sera là ?" (lib/event-audience.ts) : joueurs
+    // d'équipe, dirigeants et coachs sans équipe, jamais les fiches démo.
+    const wholeClubRoster: RosterPlayer[] = (playersRes.data ?? [])
+      .filter((p) =>
+        countsInWholeClubEvent({
+          archived: Boolean((p as { archived_at?: string | null }).archived_at),
+          teamIsDemo: (teamsByPlayerId.get(p.id) ?? []).map((t) => demoTeamIds.has(t.id)),
+        })
       )
       .map((p) => ({
         id: p.id,
@@ -3053,14 +3057,6 @@ export default async function DashboardPage({
         nextEventStatus: null,
         birthDate: p.birth_date,
       }));
-    // Jamais les joueurs démo dans les présences d'un événement "tout le club"
-    // (retour de Cindy du 19/11 : la réponse de test du compte démo
-    // apparaissait sur le Noël de l'UBAC).
-    const wholeClubRoster: RosterPlayer[] = Array.from(
-      new Map(
-        [...unionRoster(rosterByTeam), ...teamlessRoster].map((p) => [p.id, p] as const)
-      ).values()
-    ).filter((p) => !demoPlayerIds.has(p.id));
 
     adminUpcomingEvents = adminEventsData.map((e) => {
       const team = e.teams as unknown as {
