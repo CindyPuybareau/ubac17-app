@@ -652,9 +652,11 @@ export async function getSpaceDashboardSummary(
   }
 
   // Exempt (07/12) : jamais le "prochain événement" d'une équipe, on passe au
-  // suivant qui a vraiment lieu.
+  // suivant qui a vraiment lieu. Équipe démo (voir demoTeamIds plus haut) :
+  // jamais dans les prochains événements du club entier -- elle apparaissait
+  // encore ici sur le tableau de bord du Bureau (retour de Cindy du 13/12).
   const allUpcoming = ((upcomingRes.data ?? []) as unknown as EventRow[]).filter(
-    (r) => !isExemptMatch(r.event_type, r.title)
+    (r) => !isExemptMatch(r.event_type, r.title) && !(r.team_id && demoTeamIds.has(r.team_id))
   );
 
   // Retour de Cindy du 20/09 ("je n'ai pas les prochains événements des
