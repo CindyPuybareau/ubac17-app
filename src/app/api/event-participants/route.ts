@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { groupByFamily } from "@/lib/event-companions";
+import { countsInWholeClubEvent, isWholeClubEvent } from "@/lib/event-audience";
 
 // "Qui sera là ?" sur un événement tout le club (retour de Cindy du 07/12 :
 // "voir les autres participants, comme le voit le Bureau, sans l'Excel").
@@ -66,16 +67,15 @@ export async function GET(request: Request) {
     Boolean(coachRes.data?.length) ||
     adminRes.data === true;
   const event = eventRes.data;
-  // Tout le club seulement : ni équipe, ni équipes ciblées, ni personnes
-  // ciblées ("À faire"), ni réunion.
   const isWholeClub =
     event !== null &&
-    !event.team_id &&
-    !event.target_team_ids?.length &&
-    !event.target_profile_ids?.length &&
-    event.event_type !== "REUNION" &&
-    event.event_type !== "TRAINING" &&
-    !event.cancelled_at;
+    !event.cancelled_at &&
+    isWholeClubEvent({
+      teamId: event.team_id,
+      targetTeamIds: event.target_team_ids,
+      targetProfileIds: event.target_profile_ids,
+      eventType: event.event_type,
+    });
   if (!isMember || !isWholeClub) {
     return NextResponse.json({ error: "Liste non disponible." }, { status: 403 });
   }
@@ -92,13 +92,15 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Impossible de charger la liste." }, { status: 500 });
   }
 
-  // Mêmes règles que la carte du Bureau (page.tsx, wholeClubRoster) : ni fiche
-  // démo, ni fiche archivée sans équipe.
-  const rows = ((data ?? []) as unknown as ParticipantRow[]).filter(({ players: p }) => {
-    if (!p) return false;
-    if (p.team_players.length === 0) return !p.archived_at;
-    return p.team_players.some((tp) => !tp.teams?.is_demo);
-  });
+  // Même règle que la carte du Bureau (lib/event-audience.ts).
+  const rows = ((data ?? []) as unknown as ParticipantRow[]).filter(
+    ({ players: p }) =>
+      p !== null &&
+      countsInWholeClubEvent({
+        archived: Boolean(p.archived_at),
+        teamIsDemo: p.team_players.map((tp) => Boolean(tp.teams?.is_demo)),
+      })
+  );
 
   // Accompagnants comptés une fois par famille, comme pour le Bureau.
   const links = rows.flatMap(({ player_id, players: p }) =>
