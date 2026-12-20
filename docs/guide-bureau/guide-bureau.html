@@ -311,7 +311,7 @@ section.chapter, #sommaire { scroll-margin-top: 16px; }
     <a href="#tableau-de-bord"><b>Tableau de bord</b><small>Chiffres clés, affiches, rappels automatiques</small></a>
     <a href="#paiements"><b>Autres paiements</b><small>Événements payants, pénalités, buvette</small></a>
     <a href="#matchs-officiels"><b>Matchs officiels</b><small>Championnat, FFBB, feuilles de match</small></a>
-    <a href="#vie-du-club"><b>Vie du club</b><small>Sponsors, affiches, photos, documents</small></a>
+    <a href="#vie-du-club"><b>Vie du club</b><small>Sponsors, affiches, documents, calendrier partagé</small></a>
     <a href="#bilan"><b>Bilan de la saison</b><small>Assiduité des joueurs, bénévolat</small></a>
     <a href="#qui-voit-quoi"><b>Qui voit quoi</b><small>Les droits de chaque espace en un tableau</small></a>
   </nav>
@@ -363,7 +363,7 @@ section.chapter, #sommaire { scroll-margin-top: 16px; }
           <li><b>Bilan de la saison</b> : joueurs et bénévoles.</li>
           <li><b>Paiements</b> : Cotisations &amp; Licences, Événements payants, Pénalités, Buvette.</li>
           <li><b>Matchs officiels</b> : championnat, FFBB.</li>
-          <li><b>Vie du club</b> : sponsors, événements à la une, photos d'équipe, documents, inventaire, suivi des ventes.</li>
+          <li><b>Vie du club</b> : sponsors, événements à la une, photos d'équipe, documents, inventaire, suivi des ventes, calendrier partagé.</li>
         </ul>
         <ul class="plain">
           <li><b>La cloche</b>, en haut à droite : les notifications (nouveau besoin bénévole, match modifié ou annulé…).</li>
@@ -1045,6 +1045,14 @@ section.chapter, #sommaire { scroll-margin-top: 16px; }
           <li><b>Inventaire</b> : la liste du matériel du club (nom et quantité), tenue par le Bureau et les coachs.</li>
           <li><b>Suivi des ventes</b> : le lien vers l'espace vendeur de la boutique en ligne. On s'y connecte avec ses propres identifiants : l'appli ne les voit ni ne les garde.</li>
         </ul>
+        <h3 style="margin-top:12px">Calendrier partagé</h3>
+        <p>Pour une personne extérieure au club (communication, photographe…) : un lien qui ouvre le calendrier de toutes les équipes, <b>sans compte et sans pouvoir rien modifier</b>.</p>
+        <ul class="plain">
+          <li><b>Créer le lien</b>, puis <b>Copier le lien</b> et l'envoyer par SMS ou par mail. C'est le même lien pour tout le monde.</li>
+          <li>La personne voit les matchs, entraînements, tournois et événements du club, avec l'heure, la salle et l'itinéraire. Elle peut filtrer par équipe ou par type.</li>
+          <li>Elle ne voit <b>jamais</b> les membres, les présences, les consignes, les motifs d'annulation ni les réunions. Les titres des événements s'affichent tels quels : ne pas y écrire le nom d'une personne.</li>
+          <li><b>Changer le lien</b> ou <b>Couper le lien</b> : l'ancien ne marche plus, tout de suite et pour tout le monde.</li>
+        </ul>
       </div>
     </div>
   </section>
@@ -1134,6 +1142,7 @@ section.chapter, #sommaire { scroll-margin-top: 16px; }
             <tr><th scope="row">Comptes rendus</th><td class="cell m"><span class="mk">Modifie</span><small>mairies, Bureau, CD17</small></td><td class="cell m"><span class="mk">Modifie</span><small>ceux des coachs, lit les autres</small></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td></tr>
             <tr><th scope="row">Inventaire du matériel</th><td class="cell m"><span class="mk">Modifie</span></td><td class="cell m"><span class="mk">Modifie</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td></tr>
             <tr><th scope="row">Boutique en ligne</th><td class="cell v"><span class="mk">Voit</span><small>et suivi des ventes</small></td><td class="cell v"><span class="mk">Voit</span></td><td class="cell v"><span class="mk">Voit</span></td><td class="cell v"><span class="mk">Voit</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td></tr>
+            <tr><th scope="row">Lien du calendrier partagé</th><td class="cell m"><span class="mk">Modifie</span><small>créer, changer, couper</small></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td></tr>
             <tr class="grp"><th colspan="6" scope="colgroup">Suivi</th></tr>
             <tr><th scope="row">Bilan de la saison</th><td class="cell v"><span class="mk">Voit</span><small>tout le club</small></td><td class="cell v"><span class="mk">Voit</span><small>ses équipes</small></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell v"><span class="mk">Voit</span><small>ses présences</small></td></tr>
             <tr><th scope="row">Rappels automatiques (réglages)</th><td class="cell m"><span class="mk">Modifie</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td><td class="cell n"><span class="mk" aria-label="Ne voit pas">—</span></td></tr>
