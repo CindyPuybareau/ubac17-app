@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterSharedEvents, isValidShareCode, toSharedEvents, type SharedEventRow } from "./shared-calendar";
+import { filterSharedEvents, toSharedEvents, type SharedEventRow } from "./shared-calendar";
 
 const teams = [
   { id: "u13", name: "U13M", category: "U13" },
@@ -98,14 +98,5 @@ describe("filtres", () => {
 
   it("par équipe, en gardant les événements tout le club", () => {
     expect(filtered("all", ["u15"])).toEqual(["m15", "noel"]);
-  });
-});
-
-describe("code du lien", () => {
-  it("refuse tout ce qui n'est pas un code complet", () => {
-    expect(isValidShareCode("3f2504e0-4f89-41d3-9a0c-0305e82c3301")).toBe(true);
-    expect(isValidShareCode("")).toBe(false);
-    expect(isValidShareCode("3f2504e0")).toBe(false);
-    expect(isValidShareCode("3f2504e0-4f89-41d3-9a0c-0305e82c3301' or 1=1")).toBe(false);
   });
 });

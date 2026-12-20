@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
+import { isLinkCode } from "@/lib/link-code";
 
 // Retour de Cindy du 14/09 ("enlever la carte Déconnexion, un bouton plus
 // petit dans le menu à droite") : la grosse tuile "Déconnexion" de
@@ -14,7 +15,10 @@ export default function ChildLogoutButton() {
 
   async function handleLogout() {
     await fetch("/api/child-logout", { method: "POST" });
-    router.push("/");
+    // Retour à son propre lien (choix du prénom) : sur la page d'accueil
+    // publique, il ne pouvait plus se reconnecter sans redemander le lien.
+    const code = new URLSearchParams(window.location.search).get("lien");
+    router.push(isLinkCode(code) ? `/enfant/${code}` : "/");
     router.refresh();
   }
 

@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { styleFor, isMatchType, homeAwayLabel } from "@/app/dashboard/event-style";
+import { isLinkCode } from "@/lib/link-code";
 import { parseMatchTitle } from "@/lib/match-display";
 import { venueQuery } from "@/app/dashboard/salles";
 
@@ -90,6 +91,7 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params;
+  if (!isLinkCode(token)) return new Response("Lien invalide.", { status: 404 });
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -98,7 +100,10 @@ export async function GET(
 
   const { data, error } = await supabase.rpc("calendar_feed_events", { p_token: token });
   if (error) {
-    return new Response("Lien invalide.", { status: 404 });
+    // Panne passagère, pas un mauvais lien : l'agenda garde ce qu'il a déjà
+    // et réessaie plus tard (un 404 peut lui faire abandonner l'abonnement).
+    console.error("[agenda] lecture échouée:", error);
+    return new Response("Momentanément indisponible.", { status: 503, headers: { "Retry-After": "300" } });
   }
 
   const ics = buildIcs((data ?? []) as FeedRow[]);

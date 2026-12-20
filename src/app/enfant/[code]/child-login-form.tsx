@@ -80,7 +80,7 @@ export default function ChildLoginForm({ code, kids }: { code: string; kids: Chi
     // sens ici : une navigation ponctuelle suite à une action de
     // l'utilisateur n'est jamais le rôle d'un effet.
     // eslint-disable-next-line react-hooks/immutability
-    window.location.href = "/enfant/view";
+    window.location.href = `/enfant/view?lien=${code}`;
   }
 
   // Sélection du prénom : grille de puces, pas de saisie.

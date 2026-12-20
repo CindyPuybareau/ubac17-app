@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import LinkRetry from "@/components/link-retry";
+import { isLinkCode } from "@/lib/link-code";
 import { createServiceClient } from "@/lib/supabase/service";
 import { CHILD_SESSION_COOKIE, verifyChildSession } from "@/lib/child-session";
 import { logQueryErrors } from "@/lib/query-errors";
@@ -37,15 +41,26 @@ function hasAlreadyStarted(startTime: string) {
 // Enfant : /api/child-avatar (photo de profil, retour de Cindy du
 // 2026-08-22, confirmé explicitement) — une route séparée, jamais cette
 // page.
-export default async function ChildViewPage() {
+export const metadata: Metadata = { manifest: null };
+
+export default async function ChildViewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ lien?: string | string[] }>;
+}) {
   const cookieStore = await cookies();
   const playerId = verifyChildSession(cookieStore.get(CHILD_SESSION_COOKIE)?.value);
 
   if (!playerId) {
+    // L'adresse garde le lien de la famille (?lien=) : session perdue (iPhone,
+    // navigateur vidé...), il retape juste son code, sans redemander le lien.
+    const { lien } = await searchParams;
+    if (isLinkCode(lien)) redirect(`/enfant/${lien}`);
     return (
       <div className="flex flex-1 flex-col items-center justify-center bg-zinc-50 px-4 py-16 text-center">
         <p className="text-sm text-zinc-500">
-          Ta session a expiré. Redemande le lien à un parent pour te reconnecter.
+          Tu n&apos;es plus connecté ici. Rouvre le lien que ton parent t&apos;a envoyé (il n&apos;a pas
+          changé) et tape ton code à 4 chiffres.
         </p>
       </div>
     );
@@ -78,6 +93,7 @@ export default async function ChildViewPage() {
       .order("penalite_date", { ascending: false }),
   ]);
   logQueryErrors("Enfant", { playerRes, ownTeamLinksRes, penaliteRes });
+  if (playerRes.error) return <LinkRetry />;
   const player = playerRes.data;
 
   if (!player) {

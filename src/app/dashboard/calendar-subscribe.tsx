@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CalendarPlus, Check, ChevronDown, ChevronUp, Copy, RefreshCw } from "lucide-react";
+import { publicLink } from "@/lib/link-code";
 import { createClient } from "@/lib/supabase/client";
 
 // Replié par défaut à CHAQUE ouverture de page, sans exception : la
@@ -40,13 +41,13 @@ export default function CalendarSubscribe() {
         // n'est plus lisible par personne, même son propre titulaire, en
         // dehors de cette fonction (voir la migration
         // 20261028010000_lock_down_profile_secrets.sql).
-        const { data } = await supabase.rpc("my_calendar_token");
+        const { data, error: readError } = await supabase.rpc("my_calendar_token");
+        if (readError) throw readError;
         if (!cancelled) setToken((data as string | null) ?? null);
       } catch {
-        // Un raté réseau ne doit jamais laisser le bloc bloqué en
-        // "chargement" pour toujours : mieux vaut proposer de générer le
-        // lien, quitte à réessayer, que de rester invisible sans un mot.
-        if (!cancelled) setToken(null);
+        // Lecture ratée : le bloc reste caché jusqu'au prochain chargement.
+        // Surtout pas "Obtenir mon lien" (20/12) : ce bouton remplace le lien
+        // existant, et cassait donc l'abonnement déjà en place.
       }
     }
     load();
@@ -97,7 +98,7 @@ export default function CalendarSubscribe() {
     );
   }
 
-  const url = token ? `${window.location.origin}/api/calendar/${token}` : null;
+  const url = token ? publicLink(`/api/calendar/${token}`) : null;
   // iPhone/iPad reconnaissent ce protocole et proposent directement l'écran
   // d'abonnement — un seul tap, sans passer par les Réglages. Android n'a
   // pas d'équivalent fiable : Google n'accepte ce type de lien que depuis
