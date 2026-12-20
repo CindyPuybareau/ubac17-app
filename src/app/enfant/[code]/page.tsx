@@ -1,9 +1,16 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import Image from "next/image";
 import ChildLoginForm from "./child-login-form";
+import LinkRetry from "@/components/link-retry";
 import { CHILD_SESSION_COOKIE, verifyChildSession } from "@/lib/child-session";
+import { isLinkCode } from "@/lib/link-code";
+
+// Ajoutée à l'écran d'accueil, l'icône doit rouvrir ce lien et non la page
+// d'accueil publique (start_url du manifest général).
+export const metadata: Metadata = { manifest: null };
 
 // Route délibérément anonyme, même famille de solution que
 // /api/calendar/[token] : c'est family_access_children() qui fait office
@@ -18,19 +25,24 @@ export default async function ChildLoginPage({
   // rouvrira ici à chaque fois, jamais directement sur /enfant/view — le
   // cookie de session (400 jours, voir child-session.ts) doit donc être
   // revérifié à cette entrée-là aussi, pas seulement sur /enfant/view.
+  const { code } = await params;
   const cookieStore = await cookies();
   if (verifyChildSession(cookieStore.get(CHILD_SESSION_COOKIE)?.value)) {
-    redirect("/enfant/view");
+    redirect(isLinkCode(code) ? `/enfant/view?lien=${code}` : "/enfant/view");
   }
-
-  const { code } = await params;
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   );
 
-  const { data } = await supabase.rpc("family_access_children", { p_code: code });
+  const { data, error } = isLinkCode(code)
+    ? await supabase.rpc("family_access_children", { p_code: code })
+    : { data: [], error: null };
+  if (error) {
+    console.error("[Espace enfant] lecture du lien échouée:", error);
+    return <LinkRetry />;
+  }
   const children = (data ?? []) as { id: string; first_name: string | null }[];
 
   return (

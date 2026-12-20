@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import LinkRetry from "@/components/link-retry";
 import { getSharedCalendar, isActiveShareCode } from "@/lib/shared-calendar-data";
 import SharedCalendar from "./shared-calendar";
 
@@ -15,10 +16,19 @@ export const metadata: Metadata = {
   manifest: null,
 };
 
+async function loadCalendar(code: string) {
+  try {
+    if (!(await isActiveShareCode(code))) return "inactive" as const;
+    return await getSharedCalendar();
+  } catch (error) {
+    console.error(error);
+    return "unavailable" as const;
+  }
+}
+
 export default async function SharedCalendarPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  const active = await isActiveShareCode(code);
-  const calendar = active ? await getSharedCalendar() : null;
+  const calendar = await loadCalendar(code);
 
   return (
     <div className="flex min-h-screen flex-1 flex-col bg-zinc-50">
@@ -32,7 +42,9 @@ export default async function SharedCalendarPage({ params }: { params: Promise<{
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6">
-        {calendar ? (
+        {calendar === "unavailable" ? (
+          <LinkRetry />
+        ) : calendar !== "inactive" ? (
           <SharedCalendar events={calendar.events} teams={calendar.teams} />
         ) : (
           <p className="rounded-2xl border border-zinc-100 bg-white p-6 text-center text-sm text-zinc-600 shadow-sm">

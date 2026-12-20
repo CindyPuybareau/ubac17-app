@@ -37,10 +37,6 @@ export type SharedEventRow = {
 
 export type SharedTeam = { id: string; name: string | null; category: string | null };
 
-export function isValidShareCode(code: string): boolean {
-  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code);
-}
-
 // `teams` : les vraies équipes seulement (sans l'équipe démo). Un événement
 // dont aucune équipe n'est dans cette liste ne sort pas.
 export function toSharedEvents(rows: SharedEventRow[], teams: SharedTeam[]): ChildEvent[] {

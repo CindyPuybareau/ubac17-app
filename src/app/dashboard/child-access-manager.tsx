@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown, ChevronUp, KeyRound, Link2, Loader2, RotateCcw } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { publicLink } from "@/lib/link-code";
 import { formatFirstName } from "@/lib/names";
 import { isValidPinFormat } from "@/lib/pin";
 import ConfirmDialog from "./confirm-dialog";
@@ -100,7 +101,7 @@ export default function ChildAccessManager() {
     if (error || !data) return null;
     const newCode = data as string;
     setCode(newCode);
-    return typeof window !== "undefined" ? `${window.location.origin}/enfant/${newCode}` : null;
+    return publicLink(`/enfant/${newCode}`);
   }
 
   // Vraie régénération, volontaire et séparée (retour de Cindy du 11/09) :
@@ -161,7 +162,7 @@ export default function ChildAccessManager() {
     );
   }
 
-  const link = code && typeof window !== "undefined" ? `${window.location.origin}/enfant/${code}` : null;
+  const link = code ? publicLink(`/enfant/${code}`) : null;
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-zinc-100 bg-white p-4 shadow-sm">

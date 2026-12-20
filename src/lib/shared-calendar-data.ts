@@ -4,21 +4,22 @@ import { getCachedTeams } from "@/lib/reference-cache";
 import {
   SHARED_EVENT_COLUMNS,
   SHARED_EVENT_TYPES,
-  isValidShareCode,
   toSharedEvents,
   type SharedEventRow,
 } from "@/lib/shared-calendar";
+import { isLinkCode } from "@/lib/link-code";
 import { createServiceClient } from "@/lib/supabase/service";
 
 // Jamais mis en cache : dès que le Bureau coupe le lien, il ne marche plus.
+// Une erreur est levée, jamais confondue avec un lien coupé.
 export async function isActiveShareCode(code: string): Promise<boolean> {
-  if (!isValidShareCode(code)) return false;
+  if (!isLinkCode(code)) return false;
   const { data, error } = await createServiceClient()
     .from("club_settings")
     .select("id")
     .eq("shared_calendar_code", code)
     .maybeSingle();
-  if (error) console.error("[calendrier partagé] lecture du lien échouée:", error);
+  if (error) throw new Error(`[calendrier partagé] lecture du lien échouée: ${error.message}`);
   return Boolean(data);
 }
 

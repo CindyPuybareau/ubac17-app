@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarDays, ExternalLink, Link2, Link2Off, Loader2, RefreshCw } from "lucide-react";
+import { CalendarDays, ExternalLink, Link2, Link2Off, Loader2 } from "lucide-react";
+import { publicLink } from "@/lib/link-code";
 import { createClient } from "@/lib/supabase/client";
 import ConfirmDialog from "./confirm-dialog";
 import CopyLinkButton from "./link-share-controls";
@@ -12,7 +13,7 @@ type LinkState = { status: "loading" | "error" } | { status: "ready"; code: stri
 // extérieures au club (club_settings.shared_calendar_code, vide = coupé).
 export default function SharedCalendarManager() {
   const [link, setLink] = useState<LinkState>({ status: "loading" });
-  const [confirm, setConfirm] = useState<"replace" | "cut" | null>(null);
+  const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -48,11 +49,11 @@ export default function SharedCalendarManager() {
       return;
     }
     setLink({ status: "ready", code });
-    setConfirm(null);
+    setConfirm(false);
   }
 
   const code = link.status === "ready" ? link.code : null;
-  const url = code ? `${window.location.origin}/calendrier/${code}` : null;
+  const url = code ? publicLink(`/calendrier/${code}`) : null;
 
   return (
     <div className="flex max-w-2xl flex-col gap-4 rounded-2xl border border-zinc-100 bg-white p-5 shadow-sm">
@@ -69,6 +70,7 @@ export default function SharedCalendarManager() {
           Jamais visibles : les membres, les présences, les consignes et les réunions du Bureau ou des coachs. Les
           titres des événements, eux, s&apos;affichent tels quels.
         </p>
+        <p className="text-sm text-zinc-600">Ce lien ne change jamais tout seul : il marche tant que le Bureau ne le coupe pas.</p>
       </div>
 
       {link.status === "loading" && <Loader2 className="h-5 w-5 animate-spin text-zinc-400" aria-label="Chargement" />}
@@ -94,7 +96,7 @@ export default function SharedCalendarManager() {
           <div className="flex flex-wrap items-center gap-2">
             <CopyLinkButton label="Copier le lien" getLink={() => url} />
             <a
-              href={url}
+              href={`/calendrier/${code}`}
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-1.5 rounded-full border border-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-50"
@@ -104,15 +106,7 @@ export default function SharedCalendarManager() {
             </a>
             <button
               type="button"
-              onClick={() => setConfirm("replace")}
-              className="flex items-center gap-1.5 rounded-full border border-zinc-200 px-3.5 py-1.5 text-xs font-semibold text-zinc-600 transition-colors hover:bg-zinc-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Changer le lien
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirm("cut")}
+              onClick={() => setConfirm(true)}
               className="flex items-center gap-1.5 rounded-full border border-red-200 px-3.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50"
             >
               <Link2Off className="h-3.5 w-3.5" />
@@ -124,20 +118,15 @@ export default function SharedCalendarManager() {
       {saveError && !confirm && <p className="text-sm text-red-600">{saveError}</p>}
 
       <ConfirmDialog
-        open={confirm !== null}
-        title={confirm === "cut" ? "Couper le lien ?" : "Changer le lien ?"}
-        message={
-          confirm === "cut"
-            ? "Toutes les personnes qui ont ce lien perdront l'accès au calendrier, tout de suite."
-            : "L'ancien lien ne marchera plus, tout de suite. Il faudra envoyer le nouveau aux personnes concernées."
-        }
-        confirmLabel={confirm === "cut" ? "Couper" : "Changer"}
-        destructive={confirm === "cut"}
+        open={confirm}
+        title="Couper le lien ?"
+        message="Toutes les personnes qui ont ce lien perdront l'accès au calendrier, tout de suite et pour de bon. Pour leur redonner l'accès, il faudra créer un nouveau lien et le leur renvoyer."
+        confirmLabel="Couper"
         pending={saving}
         error={saveError}
-        onConfirm={() => save(confirm === "cut" ? null : crypto.randomUUID())}
+        onConfirm={() => save(null)}
         onCancel={() => {
-          setConfirm(null);
+          setConfirm(false);
           setSaveError(null);
         }}
       />
