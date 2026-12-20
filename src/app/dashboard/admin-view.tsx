@@ -36,6 +36,7 @@ import {
 } from "./kpi-grid-classes";
 import FeaturedHighlightsCard from "./featured-highlights-card";
 import FeaturedHighlightsManager from "./featured-highlights-manager";
+import SharedCalendarManager from "./shared-calendar-manager";
 import type { FeaturedHighlight } from "@/lib/featured-highlights";
 import TeamManager, { type Person, type TeamWithMembers } from "./team-manager";
 import ImportInscriptions from "./import-inscriptions";
@@ -786,6 +787,14 @@ export default function AdminView({
           icon: <TrendingUp className={iconClass} />,
           content: null,
           href: BOUTIQUE_SALES_URL,
+        },
+        {
+          // Retour de Cindy du 20/12, en dernier : calendrier en lecture seule pour les
+          // personnes extérieures au club (lib/shared-calendar.ts).
+          key: "shared-calendar",
+          label: "Calendrier partagé",
+          icon: <CalendarDays className={iconClass} />,
+          content: <SharedCalendarManager />,
         },
       ],
     },
